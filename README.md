@@ -6,6 +6,7 @@ Juega en línea: https://arkangeldigital-maker.github.io/pacman/
 
 | Juego | Carpeta | Qué es |
 | --- | --- | --- |
+| Guardianes del Espacio: ¡Viaje por el Sistema Solar! | [`espacio/`](espacio/) | Juego en 3D para aprender con niños pequeños: el Sol, los 8 planetas y las estrellas, con voz en español |
 | La Sirenita: ¡Vengan, pececitos! | [`sirenita/`](sirenita/) | Juego en 3D para niños pequeños con Ariel y Flounder: pececitos, sus papás, el Príncipe Eric, la mochila y el barco |
 | Paw Patrol: ¡Misión al Mar! | [`pawpatrol/`](pawpatrol/) | Juego en 3D para niños pequeños con Skye, Marshall y Zuma: casa, juguetes, playa y barco |
 | La Casita de Gabby: ¡Fiesta con los gatitos! | [`gabby/`](gabby/) | Juego en 3D para niños pequeños con Gabby y los gatitos: conos, corazones y hula hula |
@@ -17,6 +18,16 @@ Juega en línea: https://arkangeldigital-maker.github.io/pacman/
 | Godzilla Pac-Man | [`pacman/`](pacman/) | Pac-Man con Godzilla como protagonista y kaijus como enemigos |
 
 El `index.html` de la raíz es el índice. Para añadir un juego, crea su carpeta con un `index.html` y suma una entrada a la lista `GAMES` del índice.
+
+## Guardianes del Espacio: ¡Viaje por el Sistema Solar!
+
+Para aprender con niñas y niños de kínder, con el mismo estilo que los otros juegos para pequeños: no se puede perder y la voz del navegador lee en español todo lo que pasa.
+
+- Elige al **Capitán Cometa** o a la **Capitana Luna**; el otro guardián vuela contigo · **M** música · 🏠 vuelve al inicio
+- **Toca el botón 🚀 ¡VOLAR!** (o **Espacio**, o toca el planeta) para volar al siguiente; también puedes tocar el espacio o usar **flechas** / **WASD**. Una flecha amarilla señala a dónde ir
+- En cada parada la voz dice algo sencillo y curioso, y hay un mini reto: tocar el Sol 5 veces, atrapar estrellitas en Mercurio, soplar las nubes de Venus, encontrar la Luna de la Tierra, juntar piedritas rojas en Marte, tocar las 4 lunas grandes de Júpiter (Ío, Europa, Ganímedes y Calisto), atrapar cristales de hielo en los anillos de Saturno, hacer rodar a Urano y contar 8 estrellas en Neptuno. Cada reto da la estampa del planeta. Al pasar el cinturón de asteroides también te lo cuentan
+- Al final: **repaso** (¿cuál es Marte, Saturno, la Tierra?; si te equivocas te dice cuál tocaste y vuelves a intentar) y **une las estrellas** del Cucharón (Osa Mayor), y una fiesta con fuegos artificiales y el álbum de estampas
+- Three.js r160 (MIT) incluido en `espacio/three.module.min.js`. Los guardianes y los planetas con carita (en `espacio/personajes.js`) son diseños propios hechos con formas 3D y canvas, y la música es original, hecha con Web Audio. Los planetas no están a escala
 
 ## La Sirenita: ¡Vengan, pececitos!
 
