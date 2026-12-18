@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cenicienta: ¡Una amiga para Rosita!</title>
+<title>Cenicienta: ¡Una amiga para Marian!</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap">
@@ -58,7 +58,7 @@
 </head>
 <body>
 <div id="stage">
-  <canvas id="game" width="1600" height="900" aria-label="Cenicienta: una amiga para Rosita. Juego para niñas y niños pequeños"></canvas>
+  <canvas id="game" width="1600" height="900" aria-label="Cenicienta: una amiga para Marian. Juego para niñas y niños pequeños"></canvas>
 </div>
 <div class="bar">
   <a href="../">◀ Juegos</a>
@@ -169,7 +169,7 @@ function pickVoice() {
   esVoice = vs.find((v) => /^es[-_](MX|US|419)/i.test(v.lang)) || vs.find((v) => /^es/i.test(v.lang)) || null;
 }
 if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.addEventListener?.("voiceschanged", pickVoice); }
-const PITCH = { narr: 1.0, mom: 1.15, rosa: 1.6, mia: 1.45, star: 1.3 };
+const PITCH = { narr: 1.0, mom: 1.15, rosa: 1.5, mia: 1.75, star: 1.3 };
 function say(text, who, onend) {
   if (!("speechSynthesis" in window)) return;
   try {
@@ -280,8 +280,9 @@ function drawParts() {
    Personajes (diseños propios dibujados con formas)
    ============================================================ */
 const mom = { id: "mom", skin: "#ffe2cc", hair: "#f4cd5e", style: "bun", dress: "#9cd3ff", eye: "#3f86d6", shoes: "#cfeeff", band: "#4f94ff" };
-const rosa = { id: "rosa", skin: "#ffe7d6", hair: "#f7d778", style: "pigtails", dress: "#ff9ccc", eye: "#3f86d6", shoes: "#ff5fa2", bow: "#ff5fa2" };
-const mia = { id: "mia", skin: "#a8693f", hair: "#3b2416", style: "curly", dress: "#ffd65a", eye: "#4a2c18", shoes: "#ff9f1c", bow: "#ff9f1c" };
+const rosa = { id: "rosa", skin: "#d9a06f", hair: "#1f1a24", style: "pigtails", dress: "#ff9ccc", eye: "#5a3418", shoes: "#ff5fa2", bow: "#ff5fa2" };
+// Carlita es 2 años más chica que Marian: k la dibuja más pequeña
+const mia = { id: "mia", k: 0.84, skin: "#ffe9dc", hair: "#c08a52", style: "curly", dress: "#ffd65a", eye: "#3f86d6", shoes: "#ff9f1c", bow: "#ff9f1c" };
 const CHARS = [mom, rosa, mia];
 function setChar(g, o) {
   Object.assign(g, { x: 800, y: 850, s: 1, tx: null, mood: "happy", arms: "down", gown: false, deco: null, crown: null,
@@ -349,7 +350,7 @@ function armTo(sx, sy, hx, hy, g) {
 }
 function drawGirl(g) {
   if (!g.show) return;
-  const s = g.s;
+  const s = g.s * (g.k || 1);
   ctx.save();
   ctx.translate(g.x, g.y);
   ell(0, 0, 62 * s, 13 * s, "rgba(30,10,40,.18)");
@@ -476,7 +477,7 @@ function drawGirl(g) {
   ctx.restore();
   ctx.restore();
 }
-function headPos(g) { return [g.x, g.y - 300 * g.s]; }
+function headPos(g) { return [g.x, g.y - 300 * g.s * (g.k || 1)]; }
 
 /* ---------- Estrella mágica ---------- */
 function drawMagicStar(x, y, r, face = true, rot = 0) {
@@ -711,7 +712,7 @@ function nextLine() {
   say(ln.t, ln.w, () => { if (dlg && lineId === id) dlg.dur = Math.min(dlg.dur, dlg.t + 0.7); });
 }
 function hint(w, t) { bubble = { w, t, until: T + clamp(t.length * 0.08 + 1.5, 3, 8) }; lineId++; say(t, w); }
-const NAMES = { mom: "Cenicienta", rosa: "Rosita", mia: "Mía", star: "Estrella Mágica", narr: "" };
+const NAMES = { mom: "Cenicienta", rosa: "Marian", mia: "Carlita", star: "Estrella Mágica", narr: "" };
 const NAME_COL = { mom: "#3f86d6", rosa: "#e0458f", mia: "#d97a00", star: "#c98a00" };
 function anchorOf(w) {
   if (w === "mom" || w === "rosa" || w === "mia") { const g = { mom, rosa, mia }[w]; return g.show ? headPos(g) : [800, 300]; }
@@ -785,7 +786,7 @@ const SCENES = {
       drawChars([mom, rosa]);
       drawMagicStar(1300, 200 + Math.sin(T * 2) * 10, 60, true, Math.sin(T) * 0.15);
       text("Cenicienta", 800, 190, 130, "#ffffff", { outline: "#d6367e", ow: 18 });
-      text("¡Una amiga para Rosita!", 800, 300, 64, "#fff6a8", { outline: "#7a3fb8", ow: 14 });
+      text("¡Una amiga para Marian!", 800, 300, 64, "#fff6a8", { outline: "#7a3fb8", ow: 14 });
       const k = 1 + Math.sin(T * 4) * 0.04;
       ctx.save(); ctx.translate(800, 690); ctx.scale(k, k);
       ctx.shadowColor = "rgba(120,20,80,.4)"; ctx.shadowBlur = 20; ctx.shadowOffsetY = 8;
@@ -804,7 +805,7 @@ const SCENES = {
       setChar(rosa, { x: 900, y: 860, s: 0.95, mood: "sad", arms: "sad" });
       setChar(mia, { show: false });
       talk([
-        L("narr", "Había una vez una princesa llamada Cenicienta, que tenía una hija llamada Rosita."),
+        L("narr", "Había una vez una princesa llamada Cenicienta, que tenía una hija llamada Marian."),
         L("rosa", "Mami, estoy triste. No tengo con quién jugar."),
         L("mom", "No te preocupes, mi amor. ¡Vamos a buscar una amiga en el jardín del castillo!", () => { rosa.mood = "wow"; rosa.arms = "down"; }),
         L("rosa", "¡Sí! ¡Vamos a buscar!", () => { rosa.mood = "joy"; rosa.arms = "up"; }),
@@ -864,7 +865,7 @@ const SCENES = {
           mia.tx = clamp(rosa.tx + (rosa.tx > 1200 ? -170 : 170), 80, W - 80);
           rosa.mood = "wow";
           later(0.9, () => talk([
-            L("mia", "¡Hola! Me llamo Mía. ¿Quieres jugar conmigo al ula ula?", () => { mia.arms = "wave"; }),
+            L("mia", "¡Hola! Me llamo Carlita. Soy más chiquita que tú, pero me encanta jugar. ¿Quieres jugar conmigo al ula ula?", () => { mia.arms = "wave"; }),
             L("rosa", "¡Sí, sí! ¡Me encanta el ula ula! ¿Quieres ser mi amiga?", () => { rosa.mood = "joy"; rosa.arms = "up"; rosa.jump = true; }),
             L("mia", "¡Claro que sí! ¡Vamos a jugar!", () => { mia.jump = true; mia.arms = "up"; burst(800, 400, 30, "heart"); sfxCheer(); }),
           ], () => go("ula")));
@@ -895,7 +896,7 @@ const SCENES = {
       setChar(mia, { x: 1040, y: 840, s: 1.15, arms: "hula", mood: "joy", hoop: { a: 0, p: 1, h: 0, color: "#2fb8ff" } });
       this.btn = { x: 800, y: 760, r: 86 };
       talk([
-        L("mia", "¡Mira cómo gira mi ula ula! Ahora tú, Rosita."),
+        L("mia", "¡Mira cómo gira mi ula ula! Ahora tú, Marian."),
         L("mia", "¡Toca muchas veces para que gire tu ula ula! ¡Vamos a contar veinte vueltas!"),
       ], () => { this.phase = "play"; });
     },
@@ -926,7 +927,7 @@ const SCENES = {
       sfxCheer(); burst(800, 420, 50, "heart"); burst(rosa.x, 400, 30, "spark"); burst(mia.x, 400, 30, "spark");
       mom.arms = "up"; mom.jump = true;
       later(0.6, () => talk([
-        L("rosa", "¡Lo logramos! ¡Veinte vueltas! ¡Eres mi mejor amiga, Mía!"),
+        L("rosa", "¡Lo logramos! ¡Veinte vueltas! ¡Eres mi mejor amiga, Carlita!"),
         L("mia", "¡Y tú eres la mía!"),
         L("mom", "¡Qué bonito juegan las dos! Miren, ya se está haciendo de noche."),
       ], () => go("estrella")));
@@ -971,7 +972,7 @@ const SCENES = {
       setChar(mia, { x: 170, y: 870, s: 0.85, mood: "wow" });
       talk([
         L("narr", "Esa noche, las dos amigas salieron al jardín…"),
-        L("rosa", "¡Mira, Mía! ¡Hay lucecitas brillando!"),
+        L("rosa", "¡Mira, Carlita! ¡Hay lucecitas brillando!"),
         L("mia", "¡Toquemos las lucecitas para seguir el camino!"),
       ], () => { this.phase = "play"; });
     },
@@ -1052,7 +1053,7 @@ const SCENES = {
       setChar(mia, { x: 200, y: 860, s: 1.05, arms: "down", mood: "happy" });
       star = { x: 250, y: 300, r: 52 };
       this.layout();
-      later(0.3, () => hint("star", "Primero, elige el color del vestido de Rosita."));
+      later(0.3, () => hint("star", "Primero, elige el color del vestido de Marian."));
     },
     layout() {
       this.sw = COLORS.map((c, i) => ({ x: 1063 + i * 87, y: 250, r: 36, i }));
@@ -1127,7 +1128,7 @@ const SCENES = {
             burst(mia.x, mia.y - 150 * mia.s, 30, "spark"); sfxMagic();
           });
         }
-        hint("star", first ? `¡Un vestido color ${COLORS[sw.i].n}! Y para Mía también. Ahora elige los adornos.` : `¡Color ${COLORS[sw.i].n}!`);
+        hint("star", first ? `¡Un vestido color ${COLORS[sw.i].n}! Y para Carlita también. Ahora elige los adornos.` : `¡Color ${COLORS[sw.i].n}!`);
       } else if (dc) {
         if (this.pick.color == null) { hint("star", "Primero elige el color del vestido."); return; }
         this.pick.deco = dc.i; rosa.deco = DECOS[dc.i].k; this.magic();
