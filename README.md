@@ -6,6 +6,7 @@ Juega en línea: https://arkangeldigital-maker.github.io/pacman/
 
 | Juego | Carpeta | Qué es |
 | --- | --- | --- |
+| Cenicienta: ¡Una amiga para Rosita! | [`cenicienta/`](cenicienta/) | Cuento para jugar con niños pequeños: Rosita busca una amiga, juegan al ula ula, encuentran una estrella mágica y eligen un vestido para el baile |
 | Guardianes del Espacio: ¡Viaje por el Sistema Solar! | [`espacio/`](espacio/) | Juego en 3D para aprender con niños pequeños: el Sol, los 8 planetas y las estrellas, con voz en español |
 | La Sirenita: ¡Vengan, pececitos! | [`sirenita/`](sirenita/) | Juego en 3D para niños pequeños con Ariel y Flounder: pececitos, sus papás, el Príncipe Eric, la mochila y el barco |
 | Paw Patrol: ¡Misión al Mar! | [`pawpatrol/`](pawpatrol/) | Juego en 3D para niños pequeños con Skye, Marshall y Zuma: casa, juguetes, playa y barco |
@@ -18,6 +19,18 @@ Juega en línea: https://arkangeldigital-maker.github.io/pacman/
 | Godzilla Pac-Man | [`pacman/`](pacman/) | Pac-Man con Godzilla como protagonista y kaijus como enemigos |
 
 El `index.html` de la raíz es el índice. Para añadir un juego, crea su carpeta con un `index.html` y suma una entrada a la lista `GAMES` del índice.
+
+## Cenicienta: ¡Una amiga para Rosita!
+
+Para niñas y niños de unos 5 años: no se puede perder, todo se juega tocando la pantalla y la voz del navegador lee en español lo que dicen los personajes.
+
+- Rosita, la hija de Cenicienta, está triste porque no tiene con quién jugar · **M** música · 🏠 vuelve al inicio · **Espacio** sigue la historia
+- **Busca una amiga**: toca el arbusto, la calabaza, la fuente, el árbol o las flores; salen un conejito, un pajarito, un ratoncito, una mariposa… y al final aparece Mía
+- **Ula ula**: toca rápido el botón **¡GIRA!** (o la pantalla, o **Espacio**) para que el ula ula de Rosita no se caiga y contar 20 vueltas con Mía
+- **La estrella mágica**: de noche, toquen las 7 lucecitas del camino; se juntan y forman la Estrella Mágica, que les cumple un deseo
+- **El vestido hermoso**: elige el color, los adornos (estrellas, corazones, flores o brillitos) y algo para la cabeza (corona, tiara, flor o moño); cada cosa aparece con magia y Mía también recibe su vestido
+- **El baile**: Cenicienta, Rosita y Mía bailan en el castillo con confeti y fuegos artificiales; puedes volver a jugar o probar otro vestido
+- Dibujado con canvas 2D, sin librerías. Los personajes son diseños propios hechos con formas, y la música es un vals original hecho con Web Audio
 
 ## Guardianes del Espacio: ¡Viaje por el Sistema Solar!
 
