@@ -85,6 +85,26 @@
 // Para añadir un juego nuevo: crea su carpeta con un index.html y suma una entrada aquí.
 const GAMES = [
   {
+    title: "Ajedrez de la Telaraña",
+    href: "ajedrez/",
+    desc: "Ajedrez para dos jugadores en el mismo teléfono o computadora: el Equipo Rojo, rojo y azul con telarañas, contra el Equipo Negro. Toca una pieza para ver a dónde puede ir. Tiene todas las reglas: enroque, captura al paso, coronación, jaque mate y tablas. Se guarda solo y se puede deshacer.",
+    tags: ["2 jugadores", "Ajedrez", "Telarañas"],
+    thumb: `<svg viewBox="0 0 320 180" class="thumb" aria-hidden="true">
+      <rect width="320" height="180" fill="#0a1030"/>
+      <g fill="none" stroke="#9fb2ff" stroke-opacity=".3" stroke-width="1.5">
+        ${Array.from({ length: 9 }, (_, i) => { const a = i * Math.PI / 16; return `<path d="M0 0 L${Math.cos(a) * 200} ${Math.sin(a) * 200}"/>`; }).join("")}
+        ${[30, 60, 90, 120, 150].map(r => `<path d="M${r} 0 A${r} ${r} 0 0 1 0 ${r}"/>`).join("")}
+      </g>
+      <rect x="92" y="16" width="148" height="148" rx="8" fill="#c8121e" stroke="#0b0306" stroke-width="2"/>
+      <g transform="translate(100 24)">
+        ${Array.from({ length: 64 }, (_, i) => `<rect x="${(i % 8) * 16.5}" y="${Math.floor(i / 8) * 16.5}" width="16.5" height="16.5" fill="${((i % 8) + Math.floor(i / 8)) % 2 ? "#2648ad" : "#e8edf9"}"/>`).join("")}
+      </g>
+      <g transform="translate(122 96)"><path d="M-12 30 h24 l-3 -6 h-18z M-7 24 q1 -10 4 -14 h6 q3 4 4 14z" fill="#1f4fc8" stroke="#12060a" stroke-width="1.5"/><circle cy="2" r="8" fill="#d71f2a" stroke="#12060a" stroke-width="1.5"/><path d="M-2 4 q-5 0 -5 -5 q4 0 5 5z M2 4 q5 0 5 -5 q-4 0 -5 5z" fill="#fff" stroke="#000" stroke-width=".8"/></g>
+      <g transform="translate(210 56)"><path d="M-12 30 h24 l-3 -6 h-18z M-7 24 q1 -10 4 -14 h6 q3 4 4 14z" fill="#1b1c24" stroke="#f4f5ff" stroke-width="1.5"/><circle cy="2" r="8" fill="#1b1c24" stroke="#f4f5ff" stroke-width="1.5"/><path d="M-2 4 q-5 0 -5 -5 q4 0 5 5z M2 4 q5 0 5 -5 q-4 0 -5 5z" fill="#fff" stroke="#000" stroke-width=".8"/></g>
+      <text x="252" y="100" font-family="Press Start 2P, monospace" font-size="11" fill="#ff3b44" stroke="#000" stroke-width="3" paint-order="stroke">VS</text>
+    </svg>`,
+  },
+  {
     title: "Cenicienta: ¡Una amiga para Marian!",
     href: "cenicienta/",
     desc: "Cuento para jugar con los más pequeños: Marian, la hija de Cenicienta, no tiene con quién jugar. Búscale una amiga en el jardín, gira el ula ula con Carlita, su nueva amiguita, hasta 20 vueltas, junten las lucecitas de la estrella mágica y elige un vestido hermoso para el gran baile. Con voz en español. ¡No se puede perder!",
