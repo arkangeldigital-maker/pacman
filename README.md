@@ -6,7 +6,7 @@ Juega en línea: https://arkangeldigital-maker.github.io/pacman/
 
 | Juego | Carpeta | Qué es |
 | --- | --- | --- |
-| Ajedrez de la Telaraña | [`ajedrez/`](ajedrez/) | Ajedrez para dos jugadores en el mismo dispositivo, con colores rojo y azul y telarañas |
+| Ajedrez de la Telaraña | [`ajedrez/`](ajedrez/) | Ajedrez contra otra persona en el mismo dispositivo o contra la CPU, con colores rojo y azul y telarañas |
 | Cenicienta: ¡Una amiga para Marian! | [`cenicienta/`](cenicienta/) | Cuento para jugar con niños pequeños: Marian busca una amiga (Carlita, 2 años más chica), juegan al ula ula, encuentran una estrella mágica y eligen un vestido para el baile |
 | Guardianes del Espacio: ¡Viaje por el Sistema Solar! | [`espacio/`](espacio/) | Juego en 3D para aprender con niños pequeños: el Sol, los 8 planetas y las estrellas, con voz en español |
 | La Sirenita: ¡Vengan, pececitos! | [`sirenita/`](sirenita/) | Juego en 3D para niños pequeños con Ariel y Flounder: pececitos, sus papás, el Príncipe Eric, la mochila y el barco |
@@ -23,12 +23,13 @@ El `index.html` de la raíz es el índice. Para añadir un juego, crea su carpet
 
 ## Ajedrez de la Telaraña
 
-Ajedrez para dos personas en el mismo teléfono, tableta o computadora, por turnos.
+Ajedrez con colores rojo y azul y telarañas. Al empezar eliges **Dos jugadores** (por turnos en el mismo teléfono, tableta o computadora) o **Contra la CPU**, con tu equipo y el nivel: **Fácil**, **Normal** o **Difícil**.
 
 - **Equipo Rojo** (rojo y azul con telarañas) sale primero contra el **Equipo Negro**
 - Toca una pieza para ver sus jugadas: los puntos son casillas libres y los círculos rojos son capturas
 - Todas las reglas: enroque, captura al paso, coronación (eliges reina, torre, alfil o caballo), jaque, jaque mate, rey ahogado y tablas por material insuficiente, triple repetición y regla de 50 jugadas
-- **↶ Deshacer** (o Ctrl+Z) · **⇅ Girar** voltea el tablero · **Girar cada turno** lo voltea solo para que cada quien juegue desde su lado · 🔊 sonidos · **Nueva** partida
+- La CPU busca jugadas con alfa-beta y tablas de posición; en fácil se equivoca a propósito y en difícil piensa hasta 1.6 s
+- **↶ Deshacer** (o Ctrl+Z; contra la CPU deshace tu jugada y la de la CPU) · **⇅ Girar** voltea el tablero · **Girar cada turno** lo voltea solo para que cada quien juegue desde su lado · 🔊 sonidos · **Nueva** partida
 - La partida se guarda sola en el navegador
 - Canvas 2D sin librerías; las piezas se dibujan con formas y los sonidos son de Web Audio
 

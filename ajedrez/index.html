@@ -103,6 +103,20 @@
   }
   .box button.alt { background: #24317a; border-color: #4a5bb5; }
   .promo button { padding: 6px; border-radius: 14px; background: #e9eef9; border-color: #9fb0e0; }
+  .menu .label { font-weight: 700; font-size: 14px; color: #fff; margin: 12px 0 6px; }
+  .menu .seg { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .menu .seg button {
+    font: 700 15px var(--font-ui);
+    color: var(--text);
+    background: #24317a;
+    border: 2px solid #4a5bb5;
+    border-radius: 12px;
+    padding: 9px 12px;
+    cursor: pointer;
+  }
+  .menu .seg button.on { background: var(--red); border-color: #ffd23f; }
+  .menu .go { margin-top: 18px; }
+  .menu p { margin-bottom: 4px; }
   .promo { gap: 8px; flex-wrap: nowrap; }
   .promo canvas { display: block; width: 54px; height: 54px; }
 </style>
@@ -130,13 +144,31 @@
     </div>
   </div>
 
-  <div class="overlay" id="askOv">
-    <div class="box">
-      <h2>¿OTRA PARTIDA?</h2>
-      <p>Se borra la partida que están jugando.</p>
-      <div class="row">
-        <button id="askYes">Sí, empezar</button>
-        <button class="alt" id="askNo">No, seguir</button>
+  <div class="overlay" id="menuOv">
+    <div class="box menu">
+      <h2>¡NUEVA PARTIDA!</h2>
+      <p id="menuWarn">Se borra la partida que están jugando.</p>
+      <div class="label">¿Contra quién juegas?</div>
+      <div class="seg" data-k="vs">
+        <button data-v="2p">👥 Dos jugadores</button>
+        <button data-v="cpu">🤖 Contra la CPU</button>
+      </div>
+      <div id="cpuOpts">
+        <div class="label">Tu equipo</div>
+        <div class="seg" data-k="color">
+          <button data-v="w">Rojo (sales primero)</button>
+          <button data-v="b">Negro</button>
+        </div>
+        <div class="label">Nivel de la CPU</div>
+        <div class="seg" data-k="level">
+          <button data-v="1">Fácil</button>
+          <button data-v="2">Normal</button>
+          <button data-v="3">Difícil</button>
+        </div>
+      </div>
+      <div class="row go">
+        <button id="menuGo">¡A jugar!</button>
+        <button class="alt" id="menuBack">Seguir partida</button>
       </div>
     </div>
   </div>
@@ -349,19 +381,190 @@ function insufficient(b) {
 }
 
 // ======================================================================
+//  CPU: búsqueda alfa-beta con tablas de posición
+// ======================================================================
+const AI = (() => {
+  const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+  const MATE = 100000;
+  // Tablas vistas desde el Equipo Rojo (índice 0 = a8). Para el Negro se refleja con ^ 56.
+  const PST = {
+    p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5,
+        0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],
+    n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30,
+        -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+    b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10,
+        -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+    r: [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5,
+        -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0],
+    q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5,
+        0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+    k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30,
+        -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10,
+        20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20],
+    ke: [-50,-40,-30,-20,-20,-30,-40,-50, -30,-20,-10,0,0,-10,-20,-30, -30,-10,20,30,30,20,-10,-30, -30,-10,30,40,40,30,-10,-30,
+         -30,-10,30,40,40,30,-10,-30, -30,-10,20,30,30,20,-10,-30, -30,-30,0,0,0,0,-30,-30, -50,-30,-30,-30,-30,-30,-30,-50],
+  };
+
+  function evaluate(s) {
+    const b = s.b;
+    let heavy = 0;
+    for (const p of b) if (p && p.t !== "p" && p.t !== "k") heavy += VAL[p.t];
+    const endgame = heavy <= 1700;
+    let sc = 0;
+    for (let i = 0; i < 64; i++) {
+      const p = b[i];
+      if (!p) continue;
+      const idx = p.c === "w" ? i : i ^ 56;
+      const tbl = p.t === "k" && endgame ? PST.ke : PST[p.t];
+      const v = VAL[p.t] + tbl[idx];
+      sc += p.c === "w" ? v : -v;
+    }
+    return s.turn === "w" ? sc : -sc;
+  }
+
+  function moveScore(b, m) {
+    let v = 0;
+    if (m.cap) {
+      const victim = m.ep ? "p" : b[m.to].t;
+      v += 10000 + VAL[victim] * 10 - VAL[b[m.from].t];
+    }
+    if (m.promo) v += m.promo === "q" ? 9000 : -500;
+    return v;
+  }
+  const order = (b, ms) => ms.map(m => [moveScore(b, m), m]).sort((x, y) => y[0] - x[0]).map(x => x[1]);
+
+  let nodes = 0, deadline = 0, stop = false;
+  const tick = () => { if ((++nodes & 511) === 0 && performance.now() > deadline) stop = true; return stop; };
+
+  function quiesce(s, alpha, beta, qd) {
+    if (tick()) return 0;
+    const stand = evaluate(s);
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    if (qd >= 6) return alpha;
+    const caps = order(s.b, pseudoMoves(s).filter(m => m.cap || m.promo === "q"));
+    for (const m of caps) {
+      const n = applyMove(s, m);
+      if (attacked(n.b, kingSq(n.b, s.turn), n.turn)) continue;
+      const v = -quiesce(n, -beta, -alpha, qd + 1);
+      if (stop) return 0;
+      if (v >= beta) return v;
+      if (v > alpha) alpha = v;
+    }
+    return alpha;
+  }
+
+  function search(s, depth, alpha, beta, ply, useQ) {
+    if (tick()) return 0;
+    const ms = legalMoves(s);
+    if (!ms.length) return inCheck(s) ? -MATE + ply : 0;
+    if (s.half >= 100) return 0;
+    if (depth <= 0) return useQ ? quiesce(s, alpha, beta, 0) : evaluate(s);
+    for (const m of order(s.b, ms)) {
+      const v = -search(applyMove(s, m), depth - 1, -beta, -alpha, ply + 1, useQ);
+      if (stop) return 0;
+      if (v >= beta) return v;
+      if (v > alpha) alpha = v;
+    }
+    return alpha;
+  }
+
+  // nivel 1 = fácil, 2 = normal, 3 = difícil
+  const LEVELS = {
+    1: { depth: 1, q: false, noise: 90, time: 400 },
+    2: { depth: 2, q: true, noise: 20, time: 900 },
+    3: { depth: 5, q: true, noise: 0, time: 1600 },
+  };
+
+  function choose(s, level, history) {
+    const cfg = LEVELS[level] || LEVELS[2];
+    let ms = order(s.b, legalMoves(s));
+    if (!ms.length) return null;
+    if (ms.length === 1) return ms[0];
+    nodes = 0; stop = false; deadline = performance.now() + cfg.time;
+    const seen = new Map();
+    for (const h of history) { const k = posKey(h); seen.set(k, (seen.get(k) || 0) + 1); }
+    let best = ms[0];
+    for (let d = 1; d <= cfg.depth; d++) {
+      const scored = [];
+      let alpha = -Infinity;
+      for (const m of ms) {
+        const n = applyMove(s, m);
+        // con ruido se busca cada jugada con ventana completa para poder compararlas
+        let v = cfg.noise
+          ? -search(n, d - 1, -Infinity, Infinity, 1, cfg.q)
+          : -search(n, d - 1, -Infinity, -alpha, 1, cfg.q);
+        if (stop) break;
+        // no repetir posiciones si va ganando
+        if (v > 50 && (seen.get(posKey(n)) || 0) >= 1) v -= 60;
+        const noisy = v + (cfg.noise ? (Math.random() * 2 - 1) * cfg.noise : 0);
+        scored.push([noisy, m, v]);
+        if (v > alpha) alpha = v;
+      }
+      if (stop && scored.length < ms.length) {
+        // profundidad incompleta: solo se usa si encontró algo mejor que la anterior
+        if (scored.length) {
+          scored.sort((x, y) => y[0] - x[0]);
+          if (scored[0][1] !== best && scored[0][2] > -MATE / 2) {
+            const prevIdx = scored.findIndex(x => x[1] === best);
+            if (prevIdx < 0 || scored[0][0] > scored[prevIdx][0]) best = scored[0][1];
+          }
+        }
+        break;
+      }
+      scored.sort((x, y) => y[0] - x[0]);
+      best = scored[0][1];
+      ms = scored.map(x => x[1]); // la mejor primero en la siguiente vuelta
+      if (scored[0][2] > MATE / 2) break; // ya encontró mate
+    }
+    return best;
+  }
+
+  return { choose, evaluate };
+})();
+
+// ======================================================================
 //  PARTIDA
 // ======================================================================
 const SAVE_KEY = "ajedrez-telarana-v1";
 let game; // { states: [...], moves: [...], over: null | {type, winner} }
 let legal = [];
+// vs: "2p" (dos personas) o "cpu"; color: equipo de la persona contra la CPU; level: 1..3
+const mode = { vs: "2p", color: "w", level: 2 };
+const isCPU = c => mode.vs === "cpu" && c !== mode.color;
+const cpuTurn = () => !game.over && isCPU(cur().turn);
 
-function newGame() {
+function newGame(opts) {
   hideOverlays();
+  cpu.cancel();
+  if (opts) Object.assign(mode, opts);
   ui.sel = -1;
   fx.anim = null; fx.webs = []; fx.banner = null; fx.ghost = null;
+  if (mode.vs === "cpu") { view.auto = false; view.flip = mode.color === "b"; }
   game = { states: [fromFEN(START_FEN)], moves: [], over: null };
   afterChange(false);
 }
+
+// --- turno de la CPU ---
+const cpu = {
+  timer: null, token: 0, thinking: false,
+  cancel() { this.token++; clearTimeout(this.timer); this.thinking = false; },
+  schedule() {
+    clearTimeout(this.timer);
+    if (!cpuTurn() || ui.pending) { this.thinking = false; return; }
+    const tok = ++this.token;
+    this.thinking = true;
+    dirty = true;
+    // espera a que termine la animación y se vea "pensando" antes de calcular
+    this.timer = setTimeout(() => {
+      if (tok !== this.token) return;
+      const m = AI.choose(cur(), mode.level, game.states);
+      if (tok !== this.token) return;
+      this.thinking = false;
+      if (m) doMove(m);
+    }, 700);
+  },
+};
 
 const cur = () => game.states[game.states.length - 1];
 
@@ -382,7 +585,7 @@ function evaluateEnd() {
 }
 
 function save() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ moves: game.moves, flip: view.flip, auto: view.auto, sound: audio.on })); } catch (e) {}
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ moves: game.moves, flip: view.flip, auto: view.auto, sound: audio.on, mode })); } catch (e) {}
 }
 
 function load() {
@@ -392,6 +595,7 @@ function load() {
   if (data) {
     view.flip = !!data.flip; view.auto = !!data.auto;
     if (data.sound === false) audio.on = false;
+    if (data.mode) Object.assign(mode, data.mode);
     for (const mv of data.moves || []) {
       const m = legalMoves(cur()).find(x => x.from === mv.from && x.to === mv.to && (x.promo || null) === (mv.promo || null));
       if (!m) break;
@@ -424,7 +628,7 @@ function doMove(m, animate = true) {
 
 function afterChange(sounds, m, next) {
   evaluateEnd();
-  if (view.auto && !game.over) view.flip = cur().turn === "b";
+  if (view.auto && mode.vs !== "cpu" && !game.over) view.flip = cur().turn === "b";
   if (sounds) {
     if (game.over) {
       setTimeout(() => audio.fanfare(), 260);
@@ -439,12 +643,30 @@ function afterChange(sounds, m, next) {
   save();
   updateButtons();
   dirty = true;
+  cpu.schedule();
+}
+
+function canUndo() {
+  if (mode.vs !== "cpu") return game.states.length > 1;
+  // hay al menos una jugada de la persona para deshacer
+  return game.states.slice(0, -1).some(st => st.turn === mode.color);
 }
 
 function undo() {
-  if (game.states.length <= 1 || fx.anim) return;
-  game.states.pop();
-  game.moves.pop();
+  if (!canUndo() || fx.anim) return;
+  cpu.cancel();
+  if (mode.vs === "cpu") {
+    // vuelve hasta antes de la última jugada de la persona
+    let done = false;
+    while (game.states.length > 1 && !(done && cur().turn === mode.color)) {
+      if (game.states[game.states.length - 2].turn === mode.color) done = true;
+      game.states.pop();
+      game.moves.pop();
+    }
+  } else {
+    game.states.pop();
+    game.moves.pop();
+  }
   ui.sel = -1;
   fx.webs = []; fx.banner = null; fx.ghost = null;
   hideOverlays();
@@ -857,6 +1079,7 @@ function drawStrips(s, now) {
     const y0 = atBottom ? by + B + frame : by - frame - strip;
     const cy = y0 + strip / 2;
     const myTurn = s.turn === c && !game.over;
+    const cpuSide = isCPU(c);
     // rótulo
     const fs = Math.max(8, Math.round(sq * .2));
     ctx.font = `${fs}px "Press Start 2P", monospace`;
@@ -868,7 +1091,7 @@ function drawStrips(s, now) {
       ctx.save();
       ctx.fillStyle = c === "w" ? "rgba(215,31,42,.9)" : "rgba(30,32,44,.95)";
       ctx.strokeStyle = `rgba(255,214,64,${.5 + .5 * pulse})`; ctx.lineWidth = 2.5;
-      const label = `¡TURNO ${NAME[c]}!`;
+      const label = cpuSide ? "CPU PENSANDO..." : mode.vs === "cpu" ? "¡TU TURNO!" : `¡TURNO ${NAME[c]}!`;
       const w = icon + ctx.measureText(label).width + sq * .45;
       roundRect(ctx, x0, cy - sq * .36, w, sq * .72, sq * .36); ctx.fill(); ctx.stroke();
       ctx.restore();
@@ -878,7 +1101,7 @@ function drawStrips(s, now) {
     } else {
       drawPiece("k", c, x0 + sq * .08, cy - icon / 2, icon);
       ctx.fillStyle = "#a9b3e0";
-      ctx.fillText(`EQUIPO ${NAME[c]}`, x0 + icon + sq * .14, cy + 1);
+      ctx.fillText(cpuSide ? `CPU (${NAME[c]})` : `EQUIPO ${NAME[c]}`, x0 + icon + sq * .14, cy + 1);
     }
     // piezas comidas (a la derecha)
     const list = capturedBy[c].slice().sort((a, b) => VALUE[b.t] - VALUE[a.t]);
@@ -903,7 +1126,7 @@ function drawStrips(s, now) {
 //  TOQUES
 // ======================================================================
 function tapSquare(i) {
-  if (i < 0 || game.over || fx.anim || ui.pending) return;
+  if (i < 0 || game.over || fx.anim || ui.pending || cpuTurn()) return;
   const s = cur();
   const p = s.b[i];
   if (ui.sel >= 0) {
@@ -956,7 +1179,11 @@ function showEnd() {
   if (!game.over) return;
   const o = game.over;
   const T = document.getElementById("endTitle"), P = document.getElementById("endText");
-  if (o.type === "mate") { T.textContent = "¡JAQUE MATE!"; P.textContent = `¡Gana el Equipo ${o.winner === "w" ? "Rojo" : "Negro"}! El rey quedó atrapado en la telaraña.`; }
+  if (o.type === "mate") {
+    T.textContent = "¡JAQUE MATE!";
+    if (mode.vs === "cpu") P.textContent = o.winner === mode.color ? "¡Ganaste! El rey de la CPU quedó atrapado en la telaraña." : "Ganó la CPU esta vez. ¡Prueba otra vez o baja el nivel!";
+    else P.textContent = `¡Gana el Equipo ${o.winner === "w" ? "Rojo" : "Negro"}! El rey quedó atrapado en la telaraña.`;
+  }
   else {
     T.textContent = "¡EMPATE!";
     P.textContent = {
@@ -968,13 +1195,40 @@ function showEnd() {
   }
   endOv.classList.add("show");
 }
-document.getElementById("endNew").onclick = () => { hideOverlays(); newGame(); };
+document.getElementById("endNew").onclick = () => openMenu();
 document.getElementById("endView").onclick = () => endOv.classList.remove("show");
 
-const askOv = document.getElementById("askOv");
-document.getElementById("askYes").onclick = () => { hideOverlays(); newGame(); };
-document.getElementById("askNo").onclick = () => askOv.classList.remove("show");
-function hideOverlays() { for (const o of [promoOv, endOv, askOv]) o.classList.remove("show"); ui.pending = null; }
+// --- menú: dos jugadores o contra la CPU ---
+const menuOv = document.getElementById("menuOv");
+const pick = { vs: "2p", color: "w", level: 2 };
+function paintMenu() {
+  for (const seg of menuOv.querySelectorAll(".seg")) {
+    for (const b of seg.querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === String(pick[seg.dataset.k]));
+  }
+  document.getElementById("cpuOpts").style.display = pick.vs === "cpu" ? "" : "none";
+}
+for (const seg of menuOv.querySelectorAll(".seg")) {
+  seg.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const k = seg.dataset.k;
+    pick[k] = k === "level" ? +b.dataset.v : b.dataset.v;
+    audio.unlock(); audio.tick();
+    paintMenu();
+  });
+}
+function openMenu() {
+  hideOverlays();
+  Object.assign(pick, mode);
+  const playing = game.moves.length > 0 && !game.over;
+  document.getElementById("menuWarn").style.display = playing ? "" : "none";
+  document.getElementById("menuBack").style.display = playing ? "" : "none";
+  paintMenu();
+  menuOv.classList.add("show");
+}
+document.getElementById("menuGo").onclick = () => { audio.unlock(); newGame({ ...pick }); };
+document.getElementById("menuBack").onclick = () => menuOv.classList.remove("show");
+function hideOverlays() { for (const o of [promoOv, endOv, menuOv]) o.classList.remove("show"); ui.pending = null; }
 
 // --- botones ---
 const bUndo = document.getElementById("bUndo"), bFlip = document.getElementById("bFlip");
@@ -987,12 +1241,10 @@ bAuto.onclick = () => {
   save(); updateButtons(); dirty = true;
 };
 bSound.onclick = () => { audio.on = !audio.on; audio.unlock(); if (audio.on) audio.tick(); save(); updateButtons(); };
-document.getElementById("bNew").onclick = () => {
-  if (game.moves.length && !game.over) askOv.classList.add("show");
-  else { hideOverlays(); newGame(); }
-};
+document.getElementById("bNew").onclick = openMenu;
 function updateButtons() {
-  bUndo.disabled = game.states.length <= 1;
+  bUndo.disabled = !canUndo();
+  bAuto.style.display = mode.vs === "cpu" ? "none" : "";
   bAuto.classList.toggle("on", view.auto);
   bAuto.textContent = view.auto ? "Girar cada turno: sí" : "Girar cada turno: no";
   bSound.textContent = audio.on ? "🔊" : "🔇";
@@ -1058,14 +1310,17 @@ function loop(now) {
 new ResizeObserver(() => layout()).observe(stage);
 window.addEventListener("resize", layout);
 layout();
+let firstVisit = false;
+try { firstVisit = !localStorage.getItem(SAVE_KEY); } catch (e) {}
 load();
-if (game.over) setTimeout(showEnd, 300);
+if (firstVisit) openMenu();
+else if (game.over) setTimeout(showEnd, 300);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { dirty = true; });
 requestAnimationFrame(loop);
 
 // Para pruebas automáticas
 window.__juego = {
-  fromFEN, toFEN, perft, legalMoves,
+  fromFEN, toFEN, perft, legalMoves, applyMoveT: applyMove,
   fen: () => toFEN(cur()),
   over: () => game.over,
   tap: name => tapSquare(sqIdx(name)),
@@ -1075,7 +1330,8 @@ window.__juego = {
     doMove(m, false); return true;
   },
   load(fen) { game = { states: [fromFEN(fen)], moves: [], over: null }; afterChange(false); },
-  newGame, undo, view,
+  newGame, undo, view, mode, AI, openMenu,
+  cpuMove(level) { return AI.choose(cur(), level, game.states); },
 };
 </script>
 </body>
