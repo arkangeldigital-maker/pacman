@@ -34,7 +34,7 @@ Ajedrez para dos personas en el mismo teléfono, tableta o computadora, por turn
 
 ## Cenicienta: ¡Una amiga para Marian!
 
-Para niñas y niños de unos 5 años: no se puede perder, todo se juega tocando la pantalla y la voz del navegador lee en español lo que dicen los personajes.
+Para niñas y niños de unos 5 años: no se puede perder, todo se juega tocando la pantalla y la voz del navegador lee en español lo que dicen los personajes (narradora con voz de mujer y voces agudas de niña para Marian y Carlita; en iPhone la voz se activa con el primer toque).
 
 - Marian, la hija de Cenicienta, está triste porque no tiene con quién jugar · **M** música · 🏠 vuelve al inicio · **Espacio** sigue la historia
 - **Busca una amiga**: toca el arbusto, la calabaza, la fuente, el árbol o las flores; salen un conejito, un pajarito, un ratoncito, una mariposa… y al final aparece Carlita
