@@ -15,59 +15,34 @@
     --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     color-scheme: dark;
   }
-  html { height: 100%; box-sizing: border-box; }
-  *, *::before, *::after { box-sizing: inherit; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); }
   body {
-    height: 100%;
-    margin: 0;
-    padding-inline: 16px;
-    background: var(--bg);
     color: var(--text);
     font-family: var(--font-ui);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
   }
   #stage {
-    flex: 1;
-    min-height: 0;
+    position: fixed;
+    inset: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     display: flex;
     align-items: center;
     justify-content: center;
     touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    padding-block: 8px;
   }
-  #game { display: block; border-radius: 14px; background: #bfe8ff; cursor: pointer; }
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 6px 16px;
-    padding-block: 4px 10px;
-    font-size: 12px;
-    color: var(--muted);
-    text-align: center;
-  }
-  .bar a { color: var(--text); text-decoration: none; font-family: "Lilita One", var(--font-ui); font-size: 15px; }
-  .bar a:hover { text-decoration: underline; }
-  kbd { font-family: var(--font-ui); font-size: 11px; color: var(--text); background: #3d2563; border: 1px solid #5d3d8a; border-radius: 4px; padding: 1px 5px; }
+  #game { display: block; background: #bfe8ff; cursor: pointer; touch-action: none; }
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="game" width="1600" height="900" aria-label="Cenicienta: una amiga para Marian. Juego para niñas y niños pequeños"></canvas>
 </div>
-<div class="bar">
-  <a href="../">◀ Juegos</a>
-  <span>Toca la pantalla para jugar · <kbd>Espacio</kbd> seguir / girar el ula ula · <kbd>M</kbd> música · 🏠 vuelve al inicio</span>
-</div>
 <script>
 (() => {
 "use strict";
-const W = 1600, H = 900, TAU = Math.PI * 2;
+const TAU = Math.PI * 2;
+// Tamaño lógico: 900 de alto en horizontal y 900 de ancho en vertical; el otro lado se adapta a la pantalla
+let W = 1600, H = 900, P = false;
 const FONT = '"Lilita One", system-ui, sans-serif';
 const cv = document.getElementById("game");
 const ctx = cv.getContext("2d");
@@ -80,14 +55,23 @@ let T = 0;
    ============================================================ */
 const stage = document.getElementById("stage");
 function resize() {
-  const r = stage.getBoundingClientRect();
-  const w = Math.max(160, Math.min(r.width, (r.height - 16) * 16 / 9)), h = w * 9 / 16;
+  const cs = getComputedStyle(stage);
+  const rw = Math.max(160, stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+  const rh = Math.max(160, stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
+  const a = rw / rh;
+  const wasP = P, oldW = W, oldH = H;
+  if (a >= 0.95) { P = false; H = 900; W = Math.round(clamp(900 * a, 1440, 2100)); }
+  else { P = true; W = 900; H = Math.round(clamp(900 / a, 1350, 2000)); }
+  // si la pantalla es más ancha o más alta que el límite, queda un margen
+  let w = rw, h = rw * H / W;
+  if (h > rh) { h = rh; w = rh * W / H; }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   cv.style.width = w + "px"; cv.style.height = h + "px";
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  if (SC && (wasP !== P || oldW !== W || oldH !== H) && SC.place) SC.place();
 }
 addEventListener("resize", resize);
-resize();
+addEventListener("orientationchange", () => setTimeout(resize, 200));
 
 /* ============================================================
    Sonido: vals original con Web Audio + efectos
@@ -109,18 +93,24 @@ const CH = [
   [48, [64, 67, 72]], [45, [64, 69, 72]], [43, [62, 67, 71]], [48, [64, 67, 72]],
 ];
 function initAudio() {
+  // En iPhone: que suene aunque el interruptor de silencio esté puesto
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* nada */ }
+  if (actx && actx.state === "closed") { actx = null; clearInterval(schedId); schedId = 0; }
   if (!actx) {
     try {
       actx = new (window.AudioContext || window.webkitAudioContext)();
-      master = actx.createGain(); master.gain.value = 0.8; master.connect(actx.destination);
+      const comp = actx.createDynamicsCompressor(); comp.connect(actx.destination);
+      master = actx.createGain(); master.gain.value = 0.8; master.connect(comp);
+      // buffer en silencio: desbloquea el audio en Safari
+      const sb = actx.createBufferSource(); sb.buffer = actx.createBuffer(1, 1, 22050); sb.connect(actx.destination); sb.start(0);
       musicBus = actx.createGain(); musicBus.gain.value = musicOn ? 0.2 : 0; musicBus.connect(master);
     } catch (e) { actx = null; return; }
   }
-  if (actx.state === "suspended") actx.resume();
+  if (actx.state !== "running" && !document.hidden) actx.resume().catch(() => {});
   if (!schedId) { nextT = actx.currentTime + 0.1; schedId = setInterval(schedule, 50); }
 }
 function note(f, t, dur, type, vol, bus) {
-  if (!actx) return;
+  if (!actx || actx.state !== "running") return;
   const o = actx.createOscillator(), g = actx.createGain();
   o.type = type; o.frequency.value = f;
   g.gain.setValueAtTime(0.0001, t);
@@ -130,7 +120,9 @@ function note(f, t, dur, type, vol, bus) {
   o.start(t); o.stop(t + dur + 0.05);
 }
 function schedule() {
-  if (!actx) return;
+  if (!actx || actx.state !== "running") return;
+  // si el navegador pausó el juego un rato, retoma desde ahora en vez de tocar todo de golpe
+  if (nextT < actx.currentTime - 0.1) nextT = actx.currentTime + 0.05;
   while (nextT < actx.currentTime + 0.25) {
     const bar = Math.floor(beatIdx / 3) % 16, b = beatIdx % 3;
     const [root, chord] = CH[bar];
@@ -152,7 +144,13 @@ function toggleMusic() {
   if (musicBus) musicBus.gain.setTargetAtTime(musicOn ? 0.2 : 0, actx.currentTime, 0.05);
 }
 const now = () => (actx ? actx.currentTime : 0);
-function sfxPop() { if (!actx) return; const t = now(); const o = actx.createOscillator(), g = actx.createGain(); o.type = "sine"; o.frequency.setValueAtTime(300, t); o.frequency.exponentialRampToValueAtTime(900, t + 0.12); g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.2); }
+document.addEventListener("visibilitychange", () => {
+  if (!actx) return;
+  if (document.hidden) actx.suspend().catch(() => {});
+  else actx.resume().catch(() => {});
+});
+addEventListener("pageshow", () => { if (actx && actx.state !== "running") actx.resume().catch(() => {}); });
+function sfxPop() { if (!actx || actx.state !== "running") return; const t = now(); const o = actx.createOscillator(), g = actx.createGain(); o.type = "sine"; o.frequency.setValueAtTime(300, t); o.frequency.exponentialRampToValueAtTime(900, t + 0.12); g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.2); }
 function sfxChime(i) { const t = now(); const m = [79, 81, 83, 84, 86, 88, 91, 93][i % 8]; note(mf(m), t, 0.6, "triangle", 0.25); note(mf(m + 12), t + 0.05, 0.5, "sine", 0.1); }
 function sfxMagic() { const t = now(); [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => note(mf(m), t + i * 0.055, 0.5, "triangle", 0.16)); }
 function sfxCheer() { const t = now(); [72, 76, 79, 84].forEach((m, i) => { note(mf(m), t + i * 0.1, 0.35, "square", 0.06); note(mf(m), t + i * 0.1, 0.5, "triangle", 0.15); }); }
@@ -173,7 +171,8 @@ const PITCH = { narr: 1.0, mom: 1.15, rosa: 1.5, mia: 1.75, star: 1.3 };
 function say(text, who, onend) {
   if (!("speechSynthesis" in window)) return;
   try {
-    speechSynthesis.cancel();
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+    speechSynthesis.resume();
     const u = new SpeechSynthesisUtterance(text.replace(/[^\p{L}\p{N}\s¡!¿?,.]/gu, ""));
     u.lang = esVoice ? esVoice.lang : "es-MX";
     if (esVoice) u.voice = esVoice;
@@ -550,7 +549,13 @@ function drawAnimal(kind, x, y, s = 1) {
 /* ============================================================
    Escenarios
    ============================================================ */
-const SKY_STARS = Array.from({ length: 90 }, () => ({ x: rnd(0, W), y: rnd(0, 520), r: rnd(1, 3), p: rnd(0, TAU) }));
+const BIG = 4000;
+const SKY_STARS = Array.from({ length: 200 }, () => ({ x: rnd(-700, 2300), y: rnd(-900, 520), r: rnd(1, 3), p: rnd(0, TAU) }));
+// Los escenarios están dibujados a 1600x900; se colocan con el horizonte donde toca según la pantalla
+const artK = () => (P ? 1.1 : Math.max(1, W / 1600));
+const hzY = () => (P ? Math.round(H * 0.42) : 560);
+function artBegin(hzA, hzS) { const k = artK(); ctx.save(); ctx.translate(W / 2, hzS); ctx.scale(k, k); ctx.translate(-800, -hzA); }
+function artView() { const k = artK(); return [800 - W / 2 / k, 800 + W / 2 / k]; }
 function cloud(x, y, s) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = "rgba(255,255,255,.92)";
   for (const [cx, cy, r] of [[-50, 0, 32], [-15, -18, 42], [30, -10, 36], [60, 6, 26], [0, 10, 34]]) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill(); }
@@ -573,58 +578,73 @@ function castle(night) {
   rr(765, 470, 70, 90, 35); ctx.fillStyle = night ? "#4a3a6a" : "#c58b5a"; ctx.fill();
   for (const wx of [680, 920]) { rr(wx - 12, 410, 24, 36, 12); ctx.fillStyle = win; ctx.fill(); }
 }
+function pathShape(color) {
+  ctx.beginPath(); ctx.moveTo(765, 560); ctx.lineTo(835, 560); ctx.lineTo(1060, 900); ctx.lineTo(1060, BIG); ctx.lineTo(540, BIG); ctx.lineTo(540, 900); ctx.closePath();
+  ctx.fillStyle = color; ctx.fill();
+}
+const onPath = (x, y) => (y > 900 ? x > 520 && x < 1080 : x > 560 && x < 1040 && y > 700);
 function gardenDay(warm = 0) {
+  artBegin(560, hzY());
+  const [v0, v1] = artView(), vw = v1 - v0;
   const g = ctx.createLinearGradient(0, 0, 0, 560);
   g.addColorStop(0, warm ? "#ffb3c9" : "#8fd3ff"); g.addColorStop(1, warm ? "#ffe2b8" : "#e4f6ff");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  circle(1400, 120, 70, "rgba(255,240,150,.45)"); circle(1400, 120, 52, "#ffe45c");
-  cloud((T * 14) % 1900 - 150, 130, 1); cloud((T * 9 + 900) % 1900 - 150, 220, 0.75); cloud((T * 11 + 1500) % 1900 - 150, 90, 0.6);
+  ctx.fillStyle = g; ctx.fillRect(-BIG, -BIG, BIG * 3, BIG + 560);
+  const sx = Math.min(1400, v1 - 130);
+  circle(sx, 110, 70, "rgba(255,240,150,.45)"); circle(sx, 110, 52, "#ffe45c");
+  cloud(v0 + ((T * 14) % (vw + 300)) - 150, 140, 1); cloud(v0 + ((T * 9 + 700) % (vw + 300)) - 150, 230, 0.75); cloud(v0 + ((T * 11 + 1200) % (vw + 300)) - 150, 60, 0.6);
   ell(300, 600, 520, 150, "#a9e58a"); ell(1300, 610, 560, 160, "#9fdf80");
   castle(false);
-  ctx.fillStyle = "#86d36c"; ctx.fillRect(0, 560, W, H - 560);
-  ctx.beginPath(); ctx.moveTo(765, 560); ctx.lineTo(835, 560); ctx.lineTo(1060, H); ctx.lineTo(540, H); ctx.closePath(); ctx.fillStyle = "#f4dfb4"; ctx.fill();
-  for (let i = 0; i < 14; i++) { const x = 40 + i * 120; if (x > 700 && x < 900) continue; circle(x, 578, 34, "#4fb862"); circle(x - 8, 570, 12, "rgba(255,255,255,.15)"); }
-  for (let i = 0; i < 26; i++) { const x = (i * 173) % W, y = 640 + ((i * 97) % 250); if (x > 560 && x < 1040 && y > 700) continue; flower(x, y, 8, RAINBOW[i % 6]); }
+  ctx.fillStyle = "#86d36c"; ctx.fillRect(-BIG, 560, BIG * 3, BIG);
+  pathShape("#f4dfb4");
+  for (let i = -14; i < 28; i++) { const x = 40 + i * 120; if (x > 700 && x < 900) continue; circle(x, 578, 34, "#4fb862"); circle(x - 8, 570, 12, "rgba(255,255,255,.15)"); }
+  for (let i = 0; i < 90; i++) { const x = ((i * 173) % 3400) - 900, y = 640 + ((i * 97) % 1100); if (onPath(x, y)) continue; flower(x, y, 8, RAINBOW[i % 6]); }
+  ctx.restore();
 }
 function nightGarden() {
-  const g = ctx.createLinearGradient(0, 0, 0, 600);
+  artBegin(560, hzY());
+  const [, v1] = artView();
+  const g = ctx.createLinearGradient(0, -300, 0, 600);
   g.addColorStop(0, "#0d1445"); g.addColorStop(1, "#5a3c8c");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = g; ctx.fillRect(-BIG, -BIG, BIG * 3, BIG + 560);
   for (const s of SKY_STARS) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(T * 2 + s.p); circle(s.x, s.y, s.r, "#ffffff"); }
   ctx.globalAlpha = 1;
-  circle(1380, 110, 60, "rgba(255,250,220,.2)"); circle(1380, 110, 46, "#fff6d6"); circle(1398, 100, 42, "#3a2f78");
+  const mx = Math.min(1380, v1 - 120);
+  circle(mx, 110, 60, "rgba(255,250,220,.2)"); circle(mx, 110, 46, "#fff6d6"); circle(mx + 18, 100, 42, "#3a2f78");
   ell(300, 600, 520, 150, "#3b6e5a"); ell(1300, 610, 560, 160, "#356452");
   castle(true);
-  ctx.fillStyle = "#2c5a48"; ctx.fillRect(0, 560, W, H - 560);
-  ctx.beginPath(); ctx.moveTo(765, 560); ctx.lineTo(835, 560); ctx.lineTo(1060, H); ctx.lineTo(540, H); ctx.closePath(); ctx.fillStyle = "#6d6a8c"; ctx.fill();
-  for (let i = 0; i < 14; i++) { const x = 40 + i * 120; if (x > 700 && x < 900) continue; circle(x, 578, 34, "#22493a"); }
-  for (let i = 0; i < 8; i++) { const x = 100 + i * 200 + Math.sin(T + i) * 30, y = 640 + Math.sin(T * 1.3 + i * 2) * 40 + (i % 3) * 60; twinkle(x, y, 5, "#d6ff7a", 0.5 + 0.5 * Math.sin(T * 3 + i)); }
+  ctx.fillStyle = "#2c5a48"; ctx.fillRect(-BIG, 560, BIG * 3, BIG);
+  pathShape("#6d6a8c");
+  for (let i = -14; i < 28; i++) { const x = 40 + i * 120; if (x > 700 && x < 900) continue; circle(x, 578, 34, "#22493a"); }
+  ctx.restore();
+  for (let i = 0; i < 10; i++) { const x = (i + 0.5) * W / 10 + Math.sin(T + i) * 30, y = hzY() + 120 + ((i * 137) % Math.max(200, H - hzY() - 250)) + Math.sin(T * 1.3 + i * 2) * 30; twinkle(x, y, 5, "#d6ff7a", 0.5 + 0.5 * Math.sin(T * 3 + i)); }
 }
+const floorY = () => (P ? H - 560 : 640);
 function ballroom() {
+  artBegin(640, floorY());
   const g = ctx.createLinearGradient(0, 0, 0, 640);
   g.addColorStop(0, "#ffd7ee"); g.addColorStop(1, "#f2b1dc");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  for (const wx of [270, 800, 1330]) {
+  ctx.fillStyle = g; ctx.fillRect(-BIG, -BIG, BIG * 3, BIG + 640);
+  for (let wx = 270 - 530 * 3; wx < 1600 + 530 * 3; wx += 530) {
     rr(wx - 110, 120, 220, 400, 110); ctx.fillStyle = "#24245e"; ctx.fill();
     for (let i = 0; i < 12; i++) circle(wx - 90 + ((i * 67) % 180), 150 + ((i * 113) % 340), 2 + (i % 2), `rgba(255,255,255,${0.5 + 0.5 * Math.sin(T * 2 + i)})`);
     ctx.lineWidth = 10; ctx.strokeStyle = "#ffe08a"; rr(wx - 110, 120, 220, 400, 110); ctx.stroke();
   }
-  for (const cx of [60, 535, 1065, 1540]) {
-    ctx.fillStyle = "#fff8fd"; ctx.fillRect(cx - 34, 60, 68, 600);
+  for (let cx = 535 - 530 * 4; cx < 1600 + 530 * 3; cx += 530) {
+    ctx.fillStyle = "#fff8fd"; ctx.fillRect(cx - 34, -BIG, 68, BIG + 660);
     ctx.fillStyle = "#ffe08a"; ctx.fillRect(cx - 44, 50, 88, 22); ctx.fillRect(cx - 44, 640, 88, 22);
-    ctx.fillStyle = "rgba(230,180,220,.5)"; ctx.fillRect(cx - 14, 72, 10, 568);
+    ctx.fillStyle = "rgba(230,180,220,.5)"; ctx.fillRect(cx - 14, -BIG, 10, BIG + 640);
   }
-  ctx.beginPath(); for (let i = 0; i <= 16; i++) { const x = i * 100; ctx.quadraticCurveTo(x - 50, 90, x, 40); }
+  ctx.beginPath(); for (let i = -20; i <= 36; i++) { const x = i * 100; if (i === -20) ctx.moveTo(x, 40); else ctx.quadraticCurveTo(x - 50, 90, x, 40); }
   ctx.lineWidth = 8; ctx.strokeStyle = "#ff8fc4"; ctx.stroke();
-  const fg = ctx.createLinearGradient(0, 640, 0, H);
+  const fg = ctx.createLinearGradient(0, 640, 0, 1400);
   fg.addColorStop(0, "#f6dcb4"); fg.addColorStop(1, "#e8bf8a");
-  ctx.fillStyle = fg; ctx.fillRect(0, 640, W, H - 640);
+  ctx.fillStyle = fg; ctx.fillRect(-BIG, 640, BIG * 3, BIG);
   ctx.strokeStyle = "rgba(160,110,70,.25)"; ctx.lineWidth = 2;
-  for (let i = -12; i <= 12; i++) { ctx.beginPath(); ctx.moveTo(800 + i * 40, 640); ctx.lineTo(800 + i * 170, H); ctx.stroke(); }
-  for (const y of [680, 730, 800, 880]) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  for (let i = -30; i <= 30; i++) { ctx.beginPath(); ctx.moveTo(800 + i * 40, 640); ctx.lineTo(800 + i * 40 + i * 130 * 4, 640 + 260 * 4); ctx.stroke(); }
+  for (const y of [680, 730, 800, 880, 980, 1100, 1250, 1450]) { ctx.beginPath(); ctx.moveTo(-BIG, y); ctx.lineTo(BIG, y); ctx.stroke(); }
   // candelabro
   ctx.save(); ctx.translate(800, 0);
-  ctx.strokeStyle = "#e9b93a"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 70); ctx.stroke();
+  ctx.strokeStyle = "#e9b93a"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(0, -BIG); ctx.lineTo(0, 70); ctx.stroke();
   ell(0, 90, 120, 22, "#f3c64a");
   for (let i = -3; i <= 3; i++) {
     const x = i * 34; ctx.fillStyle = "#fffaf0"; ctx.fillRect(x - 5, 52, 10, 30);
@@ -632,18 +652,19 @@ function ballroom() {
     circle(x, 112, 6, "#bde8ff");
   }
   ctx.restore();
+  ctx.restore();
 }
-function dressRoom() {
+function dressRoom(fy, mx, my, mk) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, "#efe0ff"); g.addColorStop(1, "#dcc6f7");
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  for (let y = 40; y < 700; y += 70) for (let x = (y / 70) % 2 ? 40 : 75; x < W; x += 70) { ctx.globalAlpha = 0.25; flower(x, y, 7, "#c99cf0", "#fff"); }
+  ctx.globalAlpha = 0.25;
+  for (let y = 40, r = 0; y < fy; y += 70, r++) for (let x = r % 2 ? 40 : 75; x < W; x += 70) flower(x, y, 7, "#c99cf0", "#fff");
   ctx.globalAlpha = 1;
-  ctx.fillStyle = "#c9a6ea"; ctx.fillRect(0, 700, W, H - 700);
-  ell(560, 860, 360, 60, "#ff9ccc"); ell(560, 860, 300, 46, "#ffb8da");
-  ctx.lineWidth = 18; ctx.strokeStyle = "#f0c24a"; ell(560, 400, 190, 250, "rgba(220,240,255,.75)"); ctx.beginPath(); ctx.ellipse(560, 400, 190, 250, 0, 0, TAU); ctx.stroke();
+  ctx.fillStyle = "#c9a6ea"; ctx.fillRect(0, fy, W, H - fy);
+  ctx.lineWidth = 18 * mk; ctx.strokeStyle = "#f0c24a"; ell(mx, my, 190 * mk, 250 * mk, "rgba(220,240,255,.75)"); ctx.beginPath(); ctx.ellipse(mx, my, 190 * mk, 250 * mk, 0, 0, TAU); ctx.stroke();
   for (const [x, dir] of [[0, 1], [W, -1]]) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + dir * 170, 0); ctx.quadraticCurveTo(x + dir * 60, 350, x + dir * 110, 720); ctx.lineTo(x, 720); ctx.closePath();
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + dir * 170, 0); ctx.quadraticCurveTo(x + dir * 60, fy * 0.5, x + dir * 110, fy + 20); ctx.lineTo(x, fy + 20); ctx.closePath();
     ctx.fillStyle = "#ff8fc4"; ctx.fill();
   }
 }
@@ -715,19 +736,19 @@ function hint(w, t) { bubble = { w, t, until: T + clamp(t.length * 0.08 + 1.5, 3
 const NAMES = { mom: "Cenicienta", rosa: "Marian", mia: "Carlita", star: "Estrella Mágica", narr: "" };
 const NAME_COL = { mom: "#3f86d6", rosa: "#e0458f", mia: "#d97a00", star: "#c98a00" };
 function anchorOf(w) {
-  if (w === "mom" || w === "rosa" || w === "mia") { const g = { mom, rosa, mia }[w]; return g.show ? headPos(g) : [800, 300]; }
+  if (w === "mom" || w === "rosa" || w === "mia") { const g = { mom, rosa, mia }[w]; return g.show ? headPos(g) : [W / 2, 300]; }
   if (w === "star" && star) return [star.x, star.y - star.r - 10];
   return null;
 }
 function drawBubble() {
   if (!bubble) return;
   if (bubble.until && T > bubble.until) { bubble = null; return; }
-  const size = 34, lines = wrap(bubble.t, 560, size);
-  const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 56, bh = lines.length * 44 + (bubble.w !== "narr" ? 58 : 36);
+  const size = P ? 40 : 34, lh = P ? 52 : 44, lines = wrap(bubble.t, P ? 770 : 560, size);
+  const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 56, bh = lines.length * lh + (bubble.w !== "narr" ? 58 : 36);
   const an = anchorOf(bubble.w);
   let bx, by, top = false;
-  if (!an) { bx = 800 - bw / 2; by = 110; }
-  else if ((scene === "buscar" || scene === "estrella") && bubble.w !== "star") { bx = 800 - bw / 2; by = 100; top = true; }
+  if (!an) { bx = W / 2 - bw / 2; by = 110; }
+  else if ((scene === "buscar" || scene === "estrella") && bubble.w !== "star") { bx = W / 2 - bw / 2; by = P ? 110 : 100; top = true; }
   else { bx = clamp(an[0] - bw / 2, 16, W - bw - 16); by = clamp(an[1] - bh - 34, 100, H - bh - 10); }
   ctx.save();
   ctx.shadowColor = "rgba(60,20,80,.3)"; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
@@ -740,7 +761,7 @@ function drawBubble() {
   ctx.lineWidth = 4; ctx.strokeStyle = bubble.w === "narr" ? "#f0c24a" : (NAME_COL[bubble.w] || "#c99cf0"); rr(bx, by, bw, bh, 26); ctx.stroke();
   let ty = by + 24;
   if (bubble.w !== "narr") { text(NAMES[bubble.w], bx + 28, by + 28, 24, NAME_COL[bubble.w], { align: "left" }); ty += 28; }
-  lines.forEach((l, i) => text(l, bx + 28, ty + 20 + i * 44, size, "#3a2246", { align: "left" }));
+  lines.forEach((l, i) => text(l, bx + 28, ty + 20 + i * lh, size, "#3a2246", { align: "left" }));
   if (dlg) { const k = Math.sin(T * 6) * 3; text("▶", bx + bw - 28, by + bh - 22 + k, 22, "#e0458f"); }
   ctx.restore();
 }
@@ -776,40 +797,62 @@ const SCENES = {
   /* ---------- Portada ---------- */
   title: {
     enter() {
-      setChar(mom, { x: 300, y: 860, s: 1.15, gown: true, dress: "#9cd3ff", crown: "tiara", deco: "brillos", arms: "wave" });
-      setChar(rosa, { x: 1300, y: 860, s: 1.0, arms: "up", mood: "joy", jump: true });
+      setChar(mom, { gown: true, dress: "#9cd3ff", crown: "tiara", deco: "brillos", arms: "wave" });
+      setChar(rosa, { arms: "up", mood: "joy", jump: true });
       setChar(mia, { show: false });
       star = null;
+      this.place();
+    },
+    place() {
+      if (P) {
+        Object.assign(mom, { x: 250, y: H - 90, s: 1.35 }); Object.assign(rosa, { x: 660, y: H - 90, s: 1.2 });
+        this.ty = Math.round(H * 0.2); this.st = { x: W / 2, y: this.ty - 165 }; this.btn = { x: W / 2, y: H - 90 - 405 - 120 };
+      } else {
+        Object.assign(mom, { x: W / 2 - 500, y: 860, s: 1.15 }); Object.assign(rosa, { x: W / 2 + 500, y: 860, s: 1.0 });
+        this.ty = 190; this.st = { x: W / 2 + 500, y: 200 }; this.btn = { x: W / 2, y: 690 };
+      }
+      this.back = { x: 20, y: 20, w: 210, h: 66 };
     },
     draw() {
       gardenDay(1);
       drawChars([mom, rosa]);
-      drawMagicStar(1300, 200 + Math.sin(T * 2) * 10, 60, true, Math.sin(T) * 0.15);
-      text("Cenicienta", 800, 190, 130, "#ffffff", { outline: "#d6367e", ow: 18 });
-      text("¡Una amiga para Marian!", 800, 300, 64, "#fff6a8", { outline: "#7a3fb8", ow: 14 });
+      drawMagicStar(this.st.x, this.st.y + Math.sin(T * 2) * 10, 60, true, Math.sin(T) * 0.15);
+      text("Cenicienta", W / 2, this.ty, 130, "#ffffff", { outline: "#d6367e", ow: 18 });
+      text("¡Una amiga para Marian!", W / 2, this.ty + 110, 64, "#fff6a8", { outline: "#7a3fb8", ow: 14 });
       const k = 1 + Math.sin(T * 4) * 0.04;
-      ctx.save(); ctx.translate(800, 690); ctx.scale(k, k);
+      ctx.save(); ctx.translate(this.btn.x, this.btn.y); ctx.scale(k, k);
       ctx.shadowColor = "rgba(120,20,80,.4)"; ctx.shadowBlur = 20; ctx.shadowOffsetY = 8;
       rr(-230, -60, 460, 120, 60); ctx.fillStyle = "#ff5fa2"; ctx.fill(); ctx.shadowColor = "transparent";
       ctx.lineWidth = 6; ctx.strokeStyle = "#fff"; ctx.stroke();
       text("▶ ¡A JUGAR!", 0, 4, 60, "#ffffff", { outline: "#c02e72", ow: 8 });
       ctx.restore();
+      const b = this.back;
+      rr(b.x, b.y, b.w, b.h, 33); ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fill();
+      text("◀ Juegos", b.x + b.w / 2, b.y + b.h / 2 + 2, 32, "#7a3fb8");
     },
-    tap() { sfxMagic(); go("intro"); },
+    tap(x, y) {
+      if (x != null && hitR(x, y, this.back)) { location.href = "../"; return; }
+      sfxMagic(); go("intro");
+    },
   },
 
   /* ---------- Había una vez ---------- */
   intro: {
     enter() {
-      setChar(mom, { x: 480, y: 850, s: 1.15, arms: "down" });
-      setChar(rosa, { x: 900, y: 860, s: 0.95, mood: "sad", arms: "sad" });
+      setChar(mom, { arms: "down" });
+      setChar(rosa, { mood: "sad", arms: "sad" });
       setChar(mia, { show: false });
+      this.place();
       talk([
         L("narr", "Había una vez una princesa llamada Cenicienta, que tenía una hija llamada Marian."),
         L("rosa", "Mami, estoy triste. No tengo con quién jugar."),
         L("mom", "No te preocupes, mi amor. ¡Vamos a buscar una amiga en el jardín del castillo!", () => { rosa.mood = "wow"; rosa.arms = "down"; }),
         L("rosa", "¡Sí! ¡Vamos a buscar!", () => { rosa.mood = "joy"; rosa.arms = "up"; }),
       ], () => go("buscar"));
+    },
+    place() {
+      if (P) { Object.assign(mom, { x: 250, y: H - 90, s: 1.35 }); Object.assign(rosa, { x: 650, y: H - 80, s: 1.15 }); }
+      else { Object.assign(mom, { x: W / 2 - 320, y: 850, s: 1.15 }); Object.assign(rosa, { x: W / 2 + 100, y: 860, s: 0.95 }); }
     },
     draw() { gardenDay(); drawChars([mom, rosa]); },
   },
@@ -818,18 +861,27 @@ const SCENES = {
   buscar: {
     enter() {
       this.spots = [
-        { k: "arbusto", x: 330, y: 700, w: 240, h: 160 },
-        { k: "calabaza", x: 610, y: 700, w: 200, h: 170 },
-        { k: "fuente", x: 880, y: 690, w: 250, h: 200 },
-        { k: "arbol", x: 1150, y: 690, w: 220, h: 380 },
-        { k: "flores", x: 1420, y: 700, w: 230, h: 150 },
-      ].map((s) => ({ ...s, found: false, shake: 0, pop: null, popT: 0 }));
+        { k: "arbusto", w: 240, h: 160 }, { k: "calabaza", w: 200, h: 170 }, { k: "fuente", w: 250, h: 200 },
+        { k: "arbol", w: 220, h: 380 }, { k: "flores", w: 230, h: 150 },
+      ].map((s) => ({ ...s, x: 0, y: 0, found: false, shake: 0, pop: null, popT: 0 }));
       this.animals = ["conejito", "pajarito", "ratoncito", "mariposa"];
       this.found = 0; this.busy = false; this.done = false; this.nag = 0;
-      setChar(mom, { x: 110, y: 860, s: 0.85 });
-      setChar(rosa, { x: 450, y: 870, s: 0.85 });
-      setChar(mia, { show: false, s: 0.85, y: 870 });
+      setChar(mom, {});
+      setChar(rosa, {});
+      setChar(mia, { show: false });
+      this.place();
       later(0.4, () => hint("mom", "Toca el arbusto, la calabaza, la fuente, el árbol o las flores. ¿Dónde estará una amiga?"));
+    },
+    place() {
+      const hz = hzY();
+      const pos = P
+        ? [[200, hz + 620], [680, hz + 620], [680, hz + 290], [210, hz + 300], [450, hz + 450]]
+        : [[-470, 700], [-190, 700], [80, 690], [350, 690], [620, 700]].map(([x, y]) => [W / 2 + x, y]);
+      this.spots.forEach((s, i) => { s.x = pos[i][0]; s.y = pos[i][1]; });
+      const gy = P ? H - 60 : 870, s = P ? 0.95 : 0.85;
+      Object.assign(mom, { x: P ? 100 : W / 2 - 690, y: gy - 10, s, tx: null });
+      Object.assign(rosa, { x: P ? 330 : W / 2 - 350, y: gy, s, tx: null });
+      Object.assign(mia, { x: rosa.x + 170, y: gy, s, tx: null });
     },
     update(dt) {
       for (const s of this.spots) { s.shake = Math.max(0, s.shake - dt * 1.6); if (s.pop) s.popT = Math.min(1, s.popT + dt * 2.2); }
@@ -837,11 +889,11 @@ const SCENES = {
     },
     draw() {
       gardenDay();
-      for (const s of this.spots) {
+      for (const s of [...this.spots].sort((a, b) => a.y - b.y)) {
         drawSpot(s);
         if (s.pop) {
           const e = 1 - Math.pow(1 - s.popT, 3);
-          const by = s.y - s.h * 0.5, ty = s.k === "arbol" ? s.y - s.h + 10 : s.y - s.h + 10;
+          const by = s.y - s.h * 0.5, ty = s.y - s.h + 10;
           drawAnimal(s.pop, s.x + (s.k === "arbol" ? 60 : 0), by + (ty - by) * e, 0.9);
         }
       }
@@ -849,25 +901,25 @@ const SCENES = {
     },
     tap(x, y) {
       if (this.done) return;
-      const sp = this.spots.find((s) => x > s.x - s.w / 2 - 20 && x < s.x + s.w / 2 + 20 && y > s.y - s.h - 20 && y < s.y + 40);
+      const sp = [...this.spots].sort((a, b) => b.y - a.y).find((s) => x > s.x - s.w / 2 - 20 && x < s.x + s.w / 2 + 20 && y > s.y - s.h - 20 && y < s.y + 40);
       if (!sp) { if (!this.busy) hint("rosa", "¡Toca un escondite del jardín!"); return; }
       if (sp.found) { if (sp.pop) { sfxPop(); burst(sp.x, sp.y - sp.h, 6, "heart"); } return; }
       if (this.busy) return;
       this.busy = true; this.nag = 0;
       sp.found = true; sp.shake = 1;
       sfxTick(0.3);
-      rosa.tx = clamp(sp.x + (sp.x > 1300 ? -170 : 150), 80, W - 80);
+      rosa.tx = clamp(sp.x + (sp.x > W - 300 ? -170 : 150), 80, W - 80);
       later(0.7, () => {
         if (this.found === 3) {
           this.done = true;
           burst(sp.x, sp.y - sp.h / 2, 30, "spark"); sfxMagic();
-          setChar(mia, { show: true, x: sp.x, y: 870, s: 0.85, arms: "wave", mood: "joy" });
-          mia.tx = clamp(rosa.tx + (rosa.tx > 1200 ? -170 : 170), 80, W - 80);
+          setChar(mia, { show: true, x: sp.x, y: rosa.y, s: rosa.s, arms: "wave", mood: "joy" });
+          mia.tx = clamp(rosa.tx + (rosa.tx > W - 400 ? -170 : 170), 80, W - 80);
           rosa.mood = "wow";
           later(0.9, () => talk([
             L("mia", "¡Hola! Me llamo Carlita. Soy más chiquita que tú, pero me encanta jugar. ¿Quieres jugar conmigo al ula ula?", () => { mia.arms = "wave"; }),
             L("rosa", "¡Sí, sí! ¡Me encanta el ula ula! ¿Quieres ser mi amiga?", () => { rosa.mood = "joy"; rosa.arms = "up"; rosa.jump = true; }),
-            L("mia", "¡Claro que sí! ¡Vamos a jugar!", () => { mia.jump = true; mia.arms = "up"; burst(800, 400, 30, "heart"); sfxCheer(); }),
+            L("mia", "¡Claro que sí! ¡Vamos a jugar!", () => { mia.jump = true; mia.arms = "up"; burst(W / 2, H * 0.45, 30, "heart"); sfxCheer(); }),
           ], () => go("ula")));
           return;
         }
@@ -890,15 +942,26 @@ const SCENES = {
   /* ---------- Nivel 2: ula ula ---------- */
   ula: {
     enter() {
-      this.phase = "intro"; this.spins = 0; this.lowT = 0; this.nagT = 0;
-      setChar(mom, { x: 170, y: 860, s: 1.0, arms: "clap" });
-      setChar(rosa, { x: 560, y: 840, s: 1.15, arms: "hula", hoop: { a: 0, p: 0, h: 1, color: "#ff5fa2" } });
-      setChar(mia, { x: 1040, y: 840, s: 1.15, arms: "hula", mood: "joy", hoop: { a: 0, p: 1, h: 0, color: "#2fb8ff" } });
-      this.btn = { x: 800, y: 760, r: 86 };
+      this.phase = "intro"; this.spins = 0; this.lowT = 0;
+      setChar(mom, { arms: "clap" });
+      setChar(rosa, { arms: "hula", hoop: { a: 0, p: 0, h: 1, color: "#ff5fa2" } });
+      setChar(mia, { arms: "hula", mood: "joy", hoop: { a: 0, p: 1, h: 0, color: "#2fb8ff" } });
+      this.place();
       talk([
         L("mia", "¡Mira cómo gira mi ula ula! Ahora tú, Marian."),
         L("mia", "¡Toca muchas veces para que gire tu ula ula! ¡Vamos a contar veinte vueltas!"),
       ], () => { this.phase = "play"; });
+    },
+    place() {
+      if (P) {
+        Object.assign(mom, { x: W / 2, y: hzY() + 230, s: 0.8 });
+        Object.assign(rosa, { x: 200, y: H - 80, s: 1.15 }); Object.assign(mia, { x: 700, y: H - 80, s: 1.15 });
+        this.btn = { x: W / 2, y: H - 270, r: 90 }; this.meter = { x: W / 2 - 100, y: H - 150 };
+      } else {
+        Object.assign(mom, { x: W / 2 - 630, y: 860, s: 1.0 });
+        Object.assign(rosa, { x: W / 2 - 240, y: 840, s: 1.15 }); Object.assign(mia, { x: W / 2 + 240, y: 840, s: 1.15 });
+        this.btn = { x: W / 2, y: 760, r: 86 }; this.meter = { x: W / 2 - 100, y: 862 };
+      }
     },
     update(dt) {
       const h = rosa.hoop, m = mia.hoop;
@@ -924,7 +987,7 @@ const SCENES = {
     },
     finish() {
       this.phase = "done";
-      sfxCheer(); burst(800, 420, 50, "heart"); burst(rosa.x, 400, 30, "spark"); burst(mia.x, 400, 30, "spark");
+      sfxCheer(); burst(W / 2, H * 0.45, 50, "heart"); burst(rosa.x, rosa.y - 400, 30, "spark"); burst(mia.x, mia.y - 400, 30, "spark");
       mom.arms = "up"; mom.jump = true;
       later(0.6, () => talk([
         L("rosa", "¡Lo logramos! ¡Veinte vueltas! ¡Eres mi mejor amiga, Carlita!"),
@@ -936,9 +999,10 @@ const SCENES = {
       gardenDay(this.phase === "done" ? 1 : 0);
       drawChars([mom, rosa, mia]);
       // contador de vueltas
-      rr(470, 96, 660, 92, 46); ctx.fillStyle = "rgba(255,255,255,.88)"; ctx.fill();
-      text(`Vueltas: ${this.spins} / 20`, 800, 128, 34, "#c02e72");
-      for (let i = 0; i < 20; i++) { heartPath(522 + i * 29, 166, 11); ctx.fillStyle = i < this.spins ? "#ff4f8b" : "rgba(200,150,190,.35)"; ctx.fill(); }
+      const cx = W / 2, ty = P ? 110 : 96;
+      rr(cx - 330, ty, 660, 92, 46); ctx.fillStyle = "rgba(255,255,255,.88)"; ctx.fill();
+      text(`Vueltas: ${this.spins} / 20`, cx, ty + 32, 34, "#c02e72");
+      for (let i = 0; i < 20; i++) { heartPath(cx - 278 + i * 29, ty + 70, 11); ctx.fillStyle = i < this.spins ? "#ff4f8b" : "rgba(200,150,190,.35)"; ctx.fill(); }
       if (this.phase === "play") {
         const k = 1 + Math.sin(T * 7) * 0.06;
         ctx.save(); ctx.translate(this.btn.x, this.btn.y); ctx.scale(k, k);
@@ -948,8 +1012,8 @@ const SCENES = {
         text("¡GIRA!", 0, 4, 42, "#fff", { outline: "#c02e72", ow: 7 });
         ctx.restore();
         // medidor de fuerza
-        rr(700, 862, 200, 18, 9); ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fill();
-        rr(700, 862, 200 * Math.min(1, rosa.hoop.p), 18, 9); ctx.fillStyle = "#ff5fa2"; ctx.fill();
+        rr(this.meter.x, this.meter.y, 200, 18, 9); ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fill();
+        rr(this.meter.x, this.meter.y, 200 * Math.min(1, rosa.hoop.p), 18, 9); ctx.fillStyle = "#ff5fa2"; ctx.fill();
       }
     },
     tap() {
@@ -964,17 +1028,33 @@ const SCENES = {
   /* ---------- Nivel 3: la estrella mágica ---------- */
   estrella: {
     enter() {
-      this.pts = [[380, 470], [620, 390], [860, 470], [1080, 380], [1280, 460], [1180, 270], [990, 230]];
       this.i = 0; this.phase = "intro"; this.fly = []; this.got = 0; this.nag = 0;
       star = null;
       setChar(mom, { show: false });
-      setChar(rosa, { x: 300, y: 870, s: 0.85, mood: "wow" });
-      setChar(mia, { x: 170, y: 870, s: 0.85, mood: "wow" });
+      setChar(rosa, { mood: "wow" });
+      setChar(mia, { mood: "wow" });
+      this.place();
       talk([
         L("narr", "Esa noche, las dos amigas salieron al jardín…"),
         L("rosa", "¡Mira, Carlita! ¡Hay lucecitas brillando!"),
         L("mia", "¡Toquemos las lucecitas para seguir el camino!"),
       ], () => { this.phase = "play"; });
+    },
+    place() {
+      if (P) {
+        const B = H - 415;
+        this.pts = [[180, B], [420, B - 120], [690, B - 40], [580, B - 270], [260, B - 340], [380, B - 540], [650, B - 580]];
+        this.sp = { x: W / 2, y: Math.max(330, B - 820) };
+        Object.assign(rosa, { y: H - 70, s: 0.95, tx: null }); Object.assign(mia, { y: H - 70, s: 0.95, tx: null });
+      } else {
+        this.pts = [[380, 470], [620, 390], [860, 470], [1080, 380], [1280, 460], [1180, 270], [990, 230]].map(([x, y]) => [x - 800 + W / 2, y]);
+        this.sp = { x: W / 2, y: 340 };
+        Object.assign(rosa, { y: 870, s: 0.85, tx: null }); Object.assign(mia, { y: 870, s: 0.85, tx: null });
+      }
+      const nx = this.i < this.pts.length ? this.pts[this.i][0] : W / 2;
+      rosa.x = clamp(nx + 60, 120, W - 120); mia.x = clamp(nx - 110, 100, W - 140);
+      if (this.i === 0) { rosa.x = P ? 300 : W / 2 - 500; mia.x = P ? 150 : W / 2 - 630; }
+      if (star) star.x = this.sp.x;
     },
     update(dt) {
       for (const f of this.fly) {
@@ -984,12 +1064,12 @@ const SCENES = {
       if (this.phase === "play") { this.nag += dt; if (this.nag > 10) { this.nag = 0; hint("mia", "¡Toca la lucecita que brilla!"); } }
       if (this.phase === "gather" && this.got >= this.pts.length) {
         this.phase = "star";
-        star = { x: 800, y: 340, r: 10 };
-        sfxMagic(); burst(800, 340, 60, "spark", ["#ffe680", "#ffffff", "#ffd0f0"], 500);
+        star = { x: this.sp.x, y: this.sp.y, r: 10 };
+        sfxMagic(); burst(this.sp.x, this.sp.y, 60, "spark", ["#ffe680", "#ffffff", "#ffd0f0"], 500);
         rosa.mood = mia.mood = "wow"; rosa.arms = mia.arms = "up";
         later(0.8, () => hint("narr", "¡Las lucecitas se juntaron y apareció una estrella mágica! ¡Tócala!"));
       }
-      if (star) star.r += (80 - star.r) * Math.min(1, dt * 3);
+      if (star) { star.r += (80 - star.r) * Math.min(1, dt * 3); star.y = this.sp.y + Math.sin(T * 2) * 10; }
     },
     draw() {
       nightGarden();
@@ -1003,16 +1083,16 @@ const SCENES = {
         ctx.lineWidth = 4; ctx.strokeStyle = `rgba(255,240,160,${0.4 + 0.3 * k})`; ctx.beginPath(); ctx.arc(x, y, 60 + k * 8, 0, TAU); ctx.stroke();
         twinkle(x, y + Math.sin(T * 2) * 6, 30 + k * 5, "#fff3a0");
       }
+      const sp = this.sp;
       for (const f of this.fly) {
         if (f.done) continue;
         const e = f.k * f.k * (3 - 2 * f.k);
-        twinkle(f.x0 + (800 - f.x0) * e, f.y0 + (340 - f.y0) * e - Math.sin(e * Math.PI) * 120, 18, "#fff3a0");
+        twinkle(f.x0 + (sp.x - f.x0) * e, f.y0 + (sp.y - f.y0) * e - Math.sin(e * Math.PI) * 120, 18, "#fff3a0");
       }
-      if (this.phase === "gather" || this.phase === "intro") {
-        for (let j = 0; j < this.got; j++) { const a = T * 2 + j * TAU / 7; twinkle(800 + Math.cos(a) * 40, 340 + Math.sin(a) * 40, 10, "#fff3a0"); }
+      if (this.phase === "gather" || this.phase === "intro" || this.phase === "play") {
+        for (let j = 0; j < this.got; j++) { const a = T * 2 + j * TAU / 7; twinkle(sp.x + Math.cos(a) * 40, sp.y + Math.sin(a) * 40, 10, "#fff3a0"); }
       }
       if (star) {
-        star.y = 340 + Math.sin(T * 2) * 10;
         if (this.phase === "star") { ctx.lineWidth = 5; ctx.strokeStyle = `rgba(255,255,255,${0.4 + 0.3 * Math.sin(T * 5)})`; ctx.beginPath(); ctx.arc(star.x, star.y, star.r * 1.5 + Math.sin(T * 5) * 8, 0, TAU); ctx.stroke(); }
         drawMagicStar(star.x, star.y, star.r, star.r > 40, Math.sin(T * 1.5) * 0.12);
       }
@@ -1028,9 +1108,9 @@ const SCENES = {
           this.fly.push({ x0: px, y0: py, k: 0, done: false });
           hint(this.i % 2 ? "mia" : "rosa", ["¡Una!", "¡Dos!", "¡Tres!", "¡Cuatro!", "¡Cinco!", "¡Seis!", "¡Siete!"][this.i]);
           this.i++;
-          const nx = this.i < this.pts.length ? this.pts[this.i][0] : 800;
-          rosa.tx = clamp(nx + 60, 120, W - 120); mia.tx = clamp(nx - 90, 100, W - 140);
-          if (this.i >= this.pts.length) { this.phase = "gather"; rosa.tx = 900; mia.tx = 700; }
+          const nx = this.i < this.pts.length ? this.pts[this.i][0] : W / 2;
+          rosa.tx = clamp(nx + 60, 120, W - 120); mia.tx = clamp(nx - 110, 100, W - 140);
+          if (this.i >= this.pts.length) { this.phase = "gather"; rosa.tx = W / 2 + 110; mia.tx = W / 2 - 110; }
         } else hint("mia", "¡Toca la lucecita que brilla!");
       } else if (this.phase === "star" && star && Math.hypot(x - star.x, y - star.y) < star.r + 70) {
         this.phase = "talk"; sfxMagic(); burst(star.x, star.y, 30, "spark", ["#ffe680", "#ffffff"]);
@@ -1044,106 +1124,152 @@ const SCENES = {
     },
   },
 
-  /* ---------- Nivel 4: el vestido hermoso ---------- */
+  /* ---------- Nivel 4: los vestidos hermosos (de Marian y de Carlita) ---------- */
   vestido: {
     enter() {
-      this.pick = { color: null, deco: null, crown: null }; this.miaDone = false;
+      this.picks = { rosa: { color: null, deco: null, crown: null }, mia: { color: null, deco: null, crown: null } };
+      this.who = "rosa"; this.switched = false; this.bothDone = false;
       setChar(mom, { show: false });
-      setChar(rosa, { x: 560, y: 860, s: 1.5, arms: "down", mood: "happy" });
-      setChar(mia, { x: 200, y: 860, s: 1.05, arms: "down", mood: "happy" });
-      star = { x: 250, y: 300, r: 52 };
-      this.layout();
+      setChar(rosa, { arms: "down", mood: "happy" });
+      setChar(mia, { arms: "down", mood: "happy" });
+      star = { x: 0, y: 0, r: 52 };
+      this.place();
       later(0.3, () => hint("star", "Primero, elige el color del vestido de Marian."));
     },
-    layout() {
-      this.sw = COLORS.map((c, i) => ({ x: 1063 + i * 87, y: 250, r: 36, i }));
-      this.dc = DECOS.map((d, i) => ({ x: 1088 + i * 128, y: 420, r: 52, i }));
-      this.cr = CROWNS.map((d, i) => ({ x: 1088 + i * 128, y: 590, r: 52, i }));
-      this.go = { x: 1080, y: 680, w: 400, h: 92 };
+    place() {
+      const pw = P ? 860 : 560, ph = 705;
+      const px = P ? 20 : W - 600, py = P ? H - ph - 20 : 100;
+      this.panel = { x: px, y: py, w: pw, h: ph };
+      const cx = px + pw / 2, s6 = P ? 132 : 87, s4 = P ? 190 : 128;
+      this.tabs = [{ who: "rosa", x: cx - (P ? 300 : 255), y: py + 16, w: P ? 290 : 245, h: 70 }, { who: "mia", x: cx + 10, y: py + 16, w: P ? 290 : 245, h: 70 }];
+      this.rowY = [py + 130, py + 275, py + 440];
+      this.sw = COLORS.map((c, i) => ({ x: cx + (i - 2.5) * s6, y: py + 200, r: 36, i }));
+      this.dc = DECOS.map((d, i) => ({ x: cx + (i - 1.5) * s4, y: py + 350, r: 48, i }));
+      this.cr = CROWNS.map((d, i) => ({ x: cx + (i - 1.5) * s4, y: py + 515, r: 48, i }));
+      this.go = { x: cx - 200, y: py + 592, w: 400, h: 92 };
+      if (P) {
+        const fy = py - 24, rs = clamp((fy - 170) / 330, 1.0, 1.5);
+        Object.assign(rosa, { x: 570, y: fy, s: rs }); Object.assign(mia, { x: 230, y: fy, s: rs * 0.8 });
+      } else {
+        Object.assign(rosa, { x: px - 420, y: 860, s: 1.5 }); Object.assign(mia, { x: Math.max(140, px - 790), y: 860, s: 1.05 });
+      }
+      star.x = mia.x - 10; this.starY = Math.max(250, mia.y - 300 * mia.s * mia.k - 130);
     },
-    update() { if (star) star.y = 300 + Math.sin(T * 2) * 10; },
-    step() { return !this.pick.color ? 0 : !this.pick.deco ? 1 : !this.pick.crown ? 2 : 3; },
+    update() { if (star) star.y = this.starY + Math.sin(T * 2) * 10; },
+    pick() { return this.picks[this.who]; },
+    girl() { return this.who === "rosa" ? rosa : mia; },
+    step() { const p = this.pick(); return p.color == null ? 0 : p.deco == null ? 1 : p.crown == null ? 2 : 3; },
     draw() {
-      dressRoom();
+      dressRoom(rosa.y - 107 * rosa.s, rosa.x, rosa.y - 307 * rosa.s, rosa.s / 1.5);
+      ell(rosa.x, rosa.y, 240 * rosa.s, 40 * rosa.s, "#ff9ccc"); ell(rosa.x, rosa.y, 200 * rosa.s, 31 * rosa.s, "#ffb8da");
+      const g = this.girl();
+      // brillo sobre la niña que se está vistiendo
+      ctx.save(); ctx.globalAlpha = 0.35 + 0.15 * Math.sin(T * 4);
+      ell(g.x, g.y, 90 * g.s * (g.k || 1), 18 * g.s, "#fff6a8"); ctx.restore();
       drawChars([rosa, mia]);
       drawMagicStar(star.x, star.y, star.r, true, Math.sin(T * 1.5) * 0.15);
-      rr(1000, 110, 560, 690, 34); ctx.fillStyle = "rgba(255,255,255,.88)"; ctx.fill();
+      const pn = this.panel, cx = pn.x + pn.w / 2;
+      rr(pn.x, pn.y, pn.w, pn.h, 34); ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fill();
       ctx.lineWidth = 5; ctx.strokeStyle = "#e7b8ff"; ctx.stroke();
-      const st = this.step();
+      for (const tb of this.tabs) {
+        const on = tb.who === this.who, gg = tb.who === "rosa" ? rosa : mia;
+        rr(tb.x, tb.y, tb.w, tb.h, 35); ctx.fillStyle = on ? "#ff5fa2" : "#f3e8ff"; ctx.fill();
+        ctx.lineWidth = on ? 5 : 3; ctx.strokeStyle = on ? "#c02e72" : "#d7c2ef"; ctx.stroke();
+        circle(tb.x + 40, tb.y + tb.h / 2, 20, gg.gown ? gg.dress : "#ffffff");
+        ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.arc(tb.x + 40, tb.y + tb.h / 2, 20, 0, TAU); ctx.stroke();
+        text(tb.who === "rosa" ? "Marian" : "Carlita", tb.x + tb.w / 2 + 22, tb.y + tb.h / 2 + 2, 34, on ? "#ffffff" : "#7a4f9a");
+      }
+      const st = this.step(), pk = this.pick();
       const label = (t, y, i) => {
-        if (st === i) { rr(1016, y - 28, 528, i === 0 ? 162 : 186, 24); ctx.fillStyle = "rgba(255,230,120,.35)"; ctx.fill(); }
-        text(t, 1280, y, 34, st === i ? "#c02e72" : "#7a4f9a");
+        if (st === i) { rr(pn.x + 16, y - 30, pn.w - 32, i === 0 ? 132 : 170, 24); ctx.fillStyle = "rgba(255,230,120,.38)"; ctx.fill(); }
+        text(t, cx, y, 32, st === i ? "#c02e72" : "#7a4f9a");
       };
-      label("1. Color del vestido", 170, 0);
-      label("2. Adornos", 320, 1);
-      label("3. En la cabeza", 490, 2);
+      label("1. Color del vestido", this.rowY[0], 0);
+      label("2. Adornos", this.rowY[1], 1);
+      label("3. En la cabeza", this.rowY[2], 2);
       for (const s of this.sw) {
-        const sel = this.pick.color === s.i;
+        const sel = pk.color === s.i;
         circle(s.x, s.y, s.r + (sel ? 8 : 0), sel ? "#c02e72" : "#ffffff");
         circle(s.x, s.y, s.r, COLORS[s.i].c);
         circle(s.x - 10, s.y - 12, 9, "rgba(255,255,255,.5)");
       }
       const box = (b, sel) => { rr(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, 20); ctx.fillStyle = sel ? "#ffe3f1" : "#f7f0ff"; ctx.fill(); ctx.lineWidth = sel ? 6 : 3; ctx.strokeStyle = sel ? "#c02e72" : "#d7c2ef"; ctx.stroke(); };
-      const dcol = this.pick.color != null ? COLORS[this.pick.color].c : "#ff8fc4";
+      const dcol = pk.color != null ? COLORS[pk.color].c : "#ff8fc4";
       for (const b of this.dc) {
-        box(b, this.pick.deco === b.i);
+        box(b, pk.deco === b.i);
         const k = DECOS[b.i].k;
-        decoShape(k, b.x, b.y - 2, 26, k === "brillos" ? "#ffcf33" : k === "estrellas" ? "#ffcf33" : k === "corazones" ? "#ff4f8b" : "#ff8fc4");
+        decoShape(k, b.x, b.y - 2, 24, k === "brillos" || k === "estrellas" ? "#ffcf33" : k === "corazones" ? "#ff4f8b" : "#ff8fc4");
       }
       for (const b of this.cr) {
-        box(b, this.pick.crown === b.i);
-        ctx.save(); ctx.translate(b.x, b.y); ctx.scale(0.9, 0.9);
+        box(b, pk.crown === b.i);
+        ctx.save(); ctx.translate(b.x, b.y); ctx.scale(0.85, 0.85);
         const k = CROWNS[b.i].k;
         crownShape(k, k === "flor" || k === "mono" ? shade(dcol, -0.1) : null, k === "flor" ? -36 : 0, k === "flor" ? -22 : 8);
         ctx.restore();
       }
-      const ready = this.pick.color != null;
+      const ready = this.picks.rosa.color != null;
       ctx.save(); ctx.globalAlpha = ready ? 1 : 0.35;
-      const k = ready && st === 3 ? 1 + Math.sin(T * 6) * 0.05 : 1;
+      const k = ready && this.bothDone ? 1 + Math.sin(T * 6) * 0.05 : 1;
       ctx.translate(this.go.x + this.go.w / 2, this.go.y + this.go.h / 2); ctx.scale(k, k);
       rr(-this.go.w / 2, -this.go.h / 2, this.go.w, this.go.h, 46); ctx.fillStyle = "#ff5fa2"; ctx.fill();
       ctx.lineWidth = 5; ctx.strokeStyle = "#fff"; ctx.stroke();
       text("¡AL BAILE! 🎉", 0, 4, 46, "#fff", { outline: "#c02e72", ow: 7 });
       ctx.restore();
     },
-    magic() {
+    magic(g) {
       sfxMagic();
-      const hx = rosa.x, hy = rosa.y - 140 * rosa.s;
-      burst(hx, hy, 40, "spark", ["#ffe680", "#ffffff", "#ffb8e6", "#b8e6ff"], 420);
-      rosa.mood = "joy"; rosa.arms = "up";
-      later(1.2, () => { rosa.arms = "out"; });
+      burst(g.x, g.y - 140 * g.s * (g.k || 1), 40, "spark", ["#ffe680", "#ffffff", "#ffb8e6", "#b8e6ff"], 420);
+      g.mood = "joy"; g.arms = "up";
+      later(1.2, () => { g.arms = "out"; });
+    },
+    choose(who) {
+      if (this.who === who) return;
+      this.who = who; sfxPop();
+      const name = who === "rosa" ? "Marian" : "Carlita", st = this.step();
+      hint("star", st === 0 ? `¡Ahora el vestido de ${name}! Elige el color.` : `Vestido de ${name}.`);
+    },
+    afterPick() {
+      const r = this.picks.rosa, m = this.picks.mia;
+      const full = (p) => p.color != null && p.deco != null && p.crown != null;
+      if (full(r) && full(m)) {
+        if (!this.bothDone) { this.bothDone = true; later(1.6, () => hint("star", "¡Qué hermosas están las dos! Toca: ¡al baile!")); }
+      } else if (this.who === "rosa" && full(r) && m.color == null && !this.switched) {
+        this.switched = true;
+        later(1.8, () => { this.who = "mia"; mia.arms = "up"; hint("star", "¡Ahora elige el vestido de Carlita! ¿De qué color lo quiere?"); });
+      }
     },
     tap(x, y) {
+      const tb = this.tabs.find((t) => hitR(x, y, t));
+      if (tb) { this.choose(tb.who); return; }
       const sw = this.sw.find((s) => hitC(x, y, s, 8));
       const dc = this.dc.find((s) => hitC(x, y, s, 6));
       const cr = this.cr.find((s) => hitC(x, y, s, 6));
+      const p = this.pick(), g = this.girl(), name = this.who === "rosa" ? "Marian" : "Carlita";
       if (sw) {
-        const first = this.pick.color == null;
-        this.pick.color = sw.i; rosa.gown = true; rosa.dress = COLORS[sw.i].c; this.magic();
-        if (!this.miaDone) {
-          this.miaDone = true;
-          later(1.0, () => {
-            const mc = COLORS[(sw.i + 2) % COLORS.length].c;
-            Object.assign(mia, { gown: true, dress: mc, deco: "brillos", crown: "flor", mood: "joy", arms: "up" });
-            burst(mia.x, mia.y - 150 * mia.s, 30, "spark"); sfxMagic();
-          });
+        const first = p.color == null;
+        p.color = sw.i; g.gown = true; g.dress = COLORS[sw.i].c; this.magic(g);
+        hint("star", first ? `¡Un vestido color ${COLORS[sw.i].n} para ${name}! Ahora elige los adornos.` : `¡Color ${COLORS[sw.i].n}!`);
+      } else if (dc || cr) {
+        if (p.color == null) { hint("star", `Primero elige el color del vestido de ${name}.`); return; }
+        if (dc) {
+          p.deco = dc.i; g.deco = DECOS[dc.i].k; this.magic(g);
+          hint("star", p.crown == null ? `¡Con ${DECOS[dc.i].n}! Ahora, ¿qué se pone en la cabeza?` : `¡Con ${DECOS[dc.i].n}!`);
+        } else {
+          p.crown = cr.i; g.crown = CROWNS[cr.i].k; this.magic(g);
+          hint("star", p.deco == null ? `¡Con ${CROWNS[cr.i].n}! Ahora elige los adornos.` : `¡Con ${CROWNS[cr.i].n}! ¡Qué hermosa está ${name}!`);
         }
-        hint("star", first ? `¡Un vestido color ${COLORS[sw.i].n}! Y para Carlita también. Ahora elige los adornos.` : `¡Color ${COLORS[sw.i].n}!`);
-      } else if (dc) {
-        if (this.pick.color == null) { hint("star", "Primero elige el color del vestido."); return; }
-        this.pick.deco = dc.i; rosa.deco = DECOS[dc.i].k; this.magic();
-        hint("star", this.pick.crown == null ? `¡Con ${DECOS[dc.i].n}! Ahora, ¿qué te pones en la cabeza?` : `¡Con ${DECOS[dc.i].n}!`);
-      } else if (cr) {
-        if (this.pick.color == null) { hint("star", "Primero elige el color del vestido."); return; }
-        this.pick.crown = cr.i; rosa.crown = CROWNS[cr.i].k; this.magic();
-        hint("star", this.pick.deco == null ? `¡Con ${CROWNS[cr.i].n}! Ahora elige los adornos.` : `¡Con ${CROWNS[cr.i].n}! ¡Qué hermosa estás! Toca: ¡al baile!`);
       } else if (hitR(x, y, this.go)) {
-        if (this.pick.color == null) { hint("star", "Primero elige el color del vestido."); return; }
-        sfxCheer(); go("baile");
-      } else if (Math.hypot(x - rosa.x, y - (rosa.y - 200 * rosa.s)) < 160 && this.pick.color != null) {
-        sfxPop(); burst(x, y, 8, "heart");
-        hint("rosa", "¡Me encanta mi vestido!");
+        if (this.picks.rosa.color == null) { hint("star", "Primero elige el color del vestido de Marian."); return; }
+        sfxCheer(); go("baile"); return;
+      } else {
+        // tocar a una de las niñas la elige para vestirla
+        for (const gg of [rosa, mia]) {
+          const hh = 300 * gg.s * (gg.k || 1);
+          if (Math.abs(x - gg.x) < 110 * gg.s && y < gg.y && y > gg.y - hh) { this.choose(gg === rosa ? "rosa" : "mia"); burst(x, y, 6, "heart"); return; }
+        }
+        return;
       }
+      this.afterPick();
     },
   },
 
@@ -1151,37 +1277,53 @@ const SCENES = {
   baile: {
     enter() {
       this.end = false; this.fw = 0;
-      setChar(mom, { x: 800, y: 690, s: 1.1, gown: true, dress: "#9cd3ff", crown: "tiara", deco: "brillos", arms: "clap", mood: "joy" });
-      Object.assign(rosa, { arms: "up", mood: "joy", jump: false, walk: false, tx: null, s: 1.0, hoop: null });
-      Object.assign(mia, { show: true, arms: "up", mood: "joy", jump: false, walk: false, tx: null, s: 1.0, hoop: null });
+      setChar(mom, { gown: true, dress: "#9cd3ff", crown: "tiara", deco: "brillos", arms: "clap", mood: "joy" });
+      Object.assign(rosa, { show: true, arms: "up", mood: "joy", jump: false, walk: false, tx: null, hoop: null });
+      Object.assign(mia, { show: true, arms: "up", mood: "joy", jump: false, walk: false, tx: null, hoop: null });
       if (!rosa.gown) Object.assign(rosa, { gown: true, dress: "#ff8fc4", deco: "corazones", crown: "tiara" });
       if (!mia.gown) Object.assign(mia, { gown: true, dress: "#c39cff", deco: "brillos", crown: "flor" });
-      star = { x: 1300, y: 230, r: 46 };
+      star = { x: 0, y: 0, r: 46 };
+      this.place();
       later(0.5, () => talk([
         L("narr", "Y así, las dos amigas llegaron al gran baile del castillo."),
         L("mom", "¡Qué vestidos tan hermosos! ¡Están preciosas, niñas!"),
         L("rosa", "¡Gracias, mamá! ¡Y gracias, Estrella Mágica! ¡Ahora tengo una amiga para jugar!"),
         L("mia", "¡Amigas para siempre!"),
         L("narr", "Y bailaron y jugaron juntas, felices para siempre. ¡Fin!"),
-      ], () => { this.end = true; sfxCheer(); for (let i = 0; i < 4; i++) later(i * 0.4, () => this.firework(rnd(300, 1300), rnd(150, 400))); }));
-      this.btnA = { x: 470, y: 170, w: 300, h: 84 }; this.btnB = { x: 830, y: 170, w: 300, h: 84 };
+      ], () => { this.end = true; sfxCheer(); for (let i = 0; i < 4; i++) later(i * 0.4, () => this.firework(rnd(W * 0.15, W * 0.85), rnd(150, P ? H * 0.3 : 400))); }));
+    },
+    place() {
+      if (P) {
+        const fy = floorY();
+        Object.assign(mom, { x: W / 2, y: fy + 190, s: 1.05 });
+        this.cA = { x: 230, y: H - 90 }; this.cB = { x: 670, y: H - 90 }; this.sz = 1.0; this.rad = 50;
+        this.st = { x: W / 2 + 280, y: 340 }; this.fin = { x: W / 2 - 120, y: 340 };
+        this.btnA = { x: W / 2 - 315, y: 150, w: 300, h: 84 }; this.btnB = { x: W / 2 + 15, y: 150, w: 300, h: 84 };
+      } else {
+        Object.assign(mom, { x: W / 2, y: 690, s: 1.1 });
+        this.cA = { x: W / 2 - 350, y: 840 }; this.cB = { x: W / 2 + 350, y: 840 }; this.sz = 1.0; this.rad = 70;
+        this.st = { x: W / 2 + 500, y: 230 }; this.fin = { x: W / 2 + 500, y: 360 };
+        this.btnA = { x: W / 2 - 330, y: 170, w: 300, h: 84 }; this.btnB = { x: W / 2 + 30, y: 170, w: 300, h: 84 };
+      }
+      rosa.s = mia.s = this.sz; star.x = this.st.x;
+      this.update(0);
     },
     firework(x, y) { sfxBoom(); burst(x, y, 36, "fire", RAINBOW, 360); },
     update(dt) {
       const a = T * 2.2;
-      rosa.x = 450 + Math.cos(a) * 70; rosa.y = 840 + Math.sin(a) * 22;
-      mia.x = 1150 - Math.cos(a) * 70; mia.y = 840 + Math.sin(a) * 22;
+      rosa.x = this.cA.x + Math.cos(a) * this.rad; rosa.y = this.cA.y + Math.sin(a) * 22;
+      mia.x = this.cB.x - Math.cos(a) * this.rad; mia.y = this.cB.y + Math.sin(a) * 22;
       rosa.flip = Math.sin(a * 0.5) > 0; mia.flip = !rosa.flip;
-      if (star) star.y = 230 + Math.sin(T * 2) * 12;
-      if (Math.random() < dt * 3) parts.push({ x: rnd(0, W), y: -10, vx: rnd(-30, 30), vy: rnd(60, 140), life: 0, max: 6, kind: "confetti", color: RAINBOW[Math.floor(rnd(0, 6))], size: rnd(10, 16), rot: rnd(0, TAU), vr: rnd(-5, 5) });
-      if (this.end) { this.fw -= dt; if (this.fw < 0) { this.fw = rnd(1.2, 2.4); this.firework(rnd(250, 1350), rnd(120, 380)); } }
+      star.y = this.st.y + Math.sin(T * 2) * 12;
+      if (Math.random() < dt * 3) parts.push({ x: rnd(0, W), y: -10, vx: rnd(-30, 30), vy: rnd(60, 140), life: 0, max: 8, kind: "confetti", color: RAINBOW[Math.floor(rnd(0, 6))], size: rnd(10, 16), rot: rnd(0, TAU), vr: rnd(-5, 5) });
+      if (this.end) { this.fw -= dt; if (this.fw < 0) { this.fw = rnd(1.2, 2.4); this.firework(rnd(W * 0.15, W * 0.85), rnd(120, P ? H * 0.3 : 380)); } }
     },
     draw() {
       ballroom();
       drawMagicStar(star.x, star.y, star.r, true, Math.sin(T * 1.5) * 0.15);
       drawChars([mom, rosa, mia]);
       if (this.end) {
-        text("¡FIN!", 1300, 360, 90, "#ffffff", { outline: "#d6367e", ow: 14 });
+        text("¡FIN!", this.fin.x, this.fin.y, 90, "#ffffff", { outline: "#d6367e", ow: 14 });
         for (const [b, t] of [[this.btnA, "↻ Otra vez"], [this.btnB, "👗 Otro vestido"]]) {
           rr(b.x, b.y, b.w, b.h, 42); ctx.fillStyle = "#ff5fa2"; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = "#fff"; ctx.stroke();
           text(t, b.x + b.w / 2, b.y + b.h / 2 + 3, 36, "#fff", { outline: "#c02e72", ow: 6 });
@@ -1228,6 +1370,7 @@ function update(dt) {
 }
 function drawHud() {
   if (scene === "title") return;
+  MUSIC.x = W - 56;
   for (const [c, icon] of [[HOME, "🏠"], [MUSIC, musicOn ? "🎵" : "🔇"]]) {
     circle(c.x, c.y, c.r, "rgba(255,255,255,.85)");
     ctx.lineWidth = 3; ctx.strokeStyle = "#e7b8ff"; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, TAU); ctx.stroke();
@@ -1236,7 +1379,7 @@ function drawHud() {
   const cur = ORDER.indexOf(scene);
   if (cur < 0) return;
   ORDER.forEach((id, i) => {
-    const x = 800 - 2 * 84 + i * 84, y = 50, r = i === cur ? 34 : 27;
+    const x = W / 2 - 2 * 84 + i * 84, y = 50, r = i === cur ? 34 : 27;
     circle(x, y, r, i < cur ? "#ffe680" : i === cur ? "#ffffff" : "rgba(255,255,255,.45)");
     ctx.lineWidth = 4; ctx.strokeStyle = i === cur ? "#ff5fa2" : "rgba(200,140,200,.6)"; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
     ctx.globalAlpha = i <= cur ? 1 : 0.5; text(ICONS[i], x, y + 2, i === cur ? 32 : 26, "#000"); ctx.globalAlpha = 1;
@@ -1292,6 +1435,7 @@ window.__juego = {
   rosa, mia, mom,
 };
 
+resize();
 go("title");
 requestAnimationFrame(frame);
 })();

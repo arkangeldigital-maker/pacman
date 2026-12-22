@@ -40,8 +40,9 @@ Para niñas y niños de unos 5 años: no se puede perder, todo se juega tocando 
 - **Busca una amiga**: toca el arbusto, la calabaza, la fuente, el árbol o las flores; salen un conejito, un pajarito, un ratoncito, una mariposa… y al final aparece Carlita
 - **Ula ula**: toca rápido el botón **¡GIRA!** (o la pantalla, o **Espacio**) para que el ula ula de Marian no se caiga y contar 20 vueltas con Carlita
 - **La estrella mágica**: de noche, toquen las 7 lucecitas del camino; se juntan y forman la Estrella Mágica, que les cumple un deseo
-- **El vestido hermoso**: elige el color, los adornos (estrellas, corazones, flores o brillitos) y algo para la cabeza (corona, tiara, flor o moño); cada cosa aparece con magia y Carlita también recibe su vestido
+- **El vestido hermoso**: elige el color, los adornos (estrellas, corazones, flores o brillitos) y algo para la cabeza (corona, tiara, flor o moño); cada cosa aparece con magia. Luego eliges igual el vestido de Carlita (con las pestañas Marian / Carlita, o tocando a cada niña)
 - **El baile**: Cenicienta, Marian y Carlita bailan en el castillo con confeti y fuegos artificiales; puedes volver a jugar o probar otro vestido
+- Se ve a pantalla completa en el celular, en vertical o en horizontal: cada escena se acomoda a la pantalla. El sonido se reanuda al volver al juego
 - Dibujado con canvas 2D, sin librerías. Los personajes son diseños propios hechos con formas, y la música es un vals original hecho con Web Audio
 
 ## Guardianes del Espacio: ¡Viaje por el Sistema Solar!
